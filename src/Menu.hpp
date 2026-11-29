@@ -48,8 +48,8 @@ public:
 	void releaseBeforeButton(MenuMode::Type beforeSelectedButton);
 	
 	void getSelectedAddon();
-	void update(const SimulationSnapshot& simulation);
-	CBAddon* draw(bool& needUpdate, SimulationSnapshot& simulation);
+	void update(const SimulationSnapshot& simulation, double mapZoom);
+	CBAddon* draw(bool& needUpdate, SimulationSnapshot& simulation, double& mapZoom);
 	
 	void addonMenu();
 	

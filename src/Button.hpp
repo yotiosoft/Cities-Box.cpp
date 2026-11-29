@@ -38,7 +38,8 @@ public:
 	
 	// 配置
 	void put(PositionStruct newPosition);
-	void putRelative(PositionStruct newPosition, PositionStruct leftTop);
+	void putRelative(PositionStruct newPosition, PositionStruct leftTop, double scale = 1.0);
+	void putRelativeCentered(const Rect& hitbox, PositionStruct leftTop);
 	
 	// 押されたかどうか
 	bool push();
@@ -53,6 +54,8 @@ public:
 	void release();
 	
 private:
+	void drawRelative(const Rect& textureArea, PositionStruct leftTop);
+
 	Texture m_button_texture;
 	
 	ButtonMode m_button_mode;

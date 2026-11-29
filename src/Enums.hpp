@@ -39,6 +39,7 @@ namespace IconFont {
 		
 		Floppy				= 0xf0c7,
 		Plus				= 0xf067,
+		Minus				= 0xf068,
 		Compass				= 0xf568,
 		
 		Cursor				= 0xf245,

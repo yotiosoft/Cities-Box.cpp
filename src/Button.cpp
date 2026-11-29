@@ -130,15 +130,32 @@ void Button::put(PositionStruct newPosition) {
 	m_button_texture.draw(drawPosition.x, drawPosition.y);
 }
 
-void Button::putRelative(PositionStruct newPosition, PositionStruct leftTop) {
+void Button::putRelative(PositionStruct newPosition, PositionStruct leftTop, double scale) {
 	m_position = newPosition;
 	const PositionStruct drawPosition = (m_button_mode == ButtonMode::IconMode)
-		? PositionStruct{m_position.x + m_shift.x, m_position.y + m_shift.y}
+		? PositionStruct{
+			m_position.x + static_cast<int>(std::round(m_shift.x * scale)),
+			m_position.y + static_cast<int>(std::round(m_shift.y * scale))}
 		: m_position;
-	const Size hitboxSize = (m_button_mode == ButtonMode::IconMode)
+	const Size baseSize = (m_button_mode == ButtonMode::IconMode)
 		? m_button_texture.size()
 		: m_size;
-	m_hitbox = Rect(drawPosition.x, drawPosition.y, hitboxSize.x, hitboxSize.y);
+	const Size textureSize{
+		static_cast<int>(std::round(baseSize.x * scale)),
+		static_cast<int>(std::round(baseSize.y * scale))
+	};
+	m_hitbox = Rect(drawPosition.x, drawPosition.y, textureSize.x, textureSize.y);
+	drawRelative(m_hitbox, leftTop);
+}
+
+void Button::putRelativeCentered(const Rect& hitbox, PositionStruct leftTop) {
+	m_hitbox = hitbox;
+	const Size textureSize = m_button_texture.size();
+	const Point texturePos = hitbox.pos + (hitbox.size - textureSize) / 2;
+	drawRelative(Rect(texturePos, textureSize), leftTop);
+}
+
+void Button::drawRelative(const Rect& textureArea, PositionStruct leftTop) {
 	const Vec2 relativeCursor = Cursor::Pos() - Vec2{leftTop.x, leftTop.y};
 
 	if (m_hitbox.contains(relativeCursor)) {
@@ -152,7 +169,7 @@ void Button::putRelative(PositionStruct newPosition, PositionStruct leftTop) {
 		m_hitbox.draw(Color(9, 132, 227));
 	}
 
-	m_button_texture.draw(drawPosition.x, drawPosition.y);
+	m_button_texture.resized(textureArea.size).draw(textureArea.pos);
 }
 
 bool Button::push() {

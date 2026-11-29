@@ -8,6 +8,13 @@
 #include "Menu.hpp"
 #include "Sound.hpp"
 
+namespace {
+	constexpr int ZoomIconSize = 18;
+	constexpr double ZoomStep = 0.5;
+	constexpr double MinZoom = 0.5;
+	constexpr double MaxZoom = 3.0;
+}
+
 void Menu::set(PositionStruct newPosition, Size newSize, CityMap* newMap, Sound* newSound, Font* newFont8, Font* newFont12, Font* newFont16) {
 	m_position = newPosition;
 	m_size = newSize;
@@ -44,6 +51,8 @@ void Menu::set(PositionStruct newPosition, Size newSize, CityMap* newMap, Sound*
 	m_button[U"setting"].set(IconFont::Setting, 30, 28, PositionStruct{1, 1});
 	m_button[U"bgm"].set(IconFont::Music, 30, 28, PositionStruct{1, 1});
 	m_button[U"save"].set(IconFont::Save, 30, 30, PositionStruct{2, 2});
+	m_button[U"zoom_in"].set(IconFont::Plus, ZoomIconSize, ZoomIconSize, PositionStruct{0, 0});
+	m_button[U"zoom_out"].set(IconFont::Minus, ZoomIconSize, ZoomIconSize, PositionStruct{0, 0});
 	
 	m_menu_mode = MenuMode::None;
 	
@@ -138,60 +147,88 @@ void Menu::getSelectedAddon() {
 	
 }
 
-void Menu::update(const SimulationSnapshot& simulation) {
+void Menu::update(const SimulationSnapshot& simulation, double mapZoom) {
 	m_render.clear(Color(45, 52, 54));
 	ScopedRenderTarget2D rt(m_render);
 	
 	const int step = UIConfig::ToolbarIconStep;
-	const int cursorX = m_menu_buttons_pos.x + 10;
+	const int cursorX = 10;
 	const int roadX = cursorX + step + 10;
 	const int parkX = roadX + step * 8 + 10;
 	const int actionX = parkX + step * 4 + 10;
-	const int demandX = m_menu_buttons_pos.x + m_size.x - 80;
-	const int actionStep = Min(step, Max(30, (demandX - actionX - 30) / 6));
-	const int toolbarY = (m_size.y - UIConfig::scaleIcon(30)) / 2;
+	constexpr int zoomWidth = 88;
+	constexpr int meterColumnWidth = 8;
+	constexpr int meterWidth = meterColumnWidth * 5;
+	constexpr int meterGap = 8;
+	const int zoomLeft = m_menu_buttons_pos.x + m_size.x - zoomWidth;
+	const int demandX = zoomLeft - meterGap - meterWidth;
+	const double toolbarScale = Min(1.0, Max(1, demandX - m_menu_buttons_pos.x - meterGap) / static_cast<double>(actionX + step * 7));
+	const int toolbarY = (m_size.y - static_cast<int>(UIConfig::scaleIcon(30) * toolbarScale)) / 2;
+	const auto putButton = [&](const String& name, int x) {
+		const int scaledX = static_cast<int>(std::round(x * toolbarScale));
+		m_button[name].putRelative(PositionStruct{m_menu_buttons_pos.x + scaledX, toolbarY}, m_position, toolbarScale);
+	};
 
-	m_button[U"cursor"].putRelative(PositionStruct{cursorX, toolbarY}, m_position);
+	putButton(U"cursor", cursorX);
 
-	m_button[U"road"].putRelative(PositionStruct{roadX, toolbarY}, m_position);
-	m_button[U"train"].putRelative(PositionStruct{roadX + step, toolbarY}, m_position);
-	m_button[U"residential"].putRelative(PositionStruct{roadX + step * 2, toolbarY}, m_position);
-	m_button[U"commercial"].putRelative(PositionStruct{roadX + step * 3, toolbarY}, m_position);
-	m_button[U"office"].putRelative(PositionStruct{roadX + step * 4, toolbarY}, m_position);
-	m_button[U"industrial"].putRelative(PositionStruct{roadX + step * 5, toolbarY}, m_position);
-	m_button[U"farm"].putRelative(PositionStruct{roadX + step * 6, toolbarY}, m_position);
-	m_button[U"public"].putRelative(PositionStruct{roadX + step * 7, toolbarY}, m_position);
+	putButton(U"road", roadX);
+	putButton(U"train", roadX + step);
+	putButton(U"residential", roadX + step * 2);
+	putButton(U"commercial", roadX + step * 3);
+	putButton(U"office", roadX + step * 4);
+	putButton(U"industrial", roadX + step * 5);
+	putButton(U"farm", roadX + step * 6);
+	putButton(U"public", roadX + step * 7);
 
-	m_button[U"park"].putRelative(PositionStruct{parkX, toolbarY}, m_position);
-	m_button[U"ship"].putRelative(PositionStruct{parkX + step, toolbarY}, m_position);
-	m_button[U"air_port"].putRelative(PositionStruct{parkX + step * 2, toolbarY}, m_position);
-	m_button[U"tile"].putRelative(PositionStruct{parkX + step * 3, toolbarY}, m_position);
+	putButton(U"park", parkX);
+	putButton(U"ship", parkX + step);
+	putButton(U"air_port", parkX + step * 2);
+	putButton(U"tile", parkX + step * 3);
 
-	m_button[U"information"].putRelative(PositionStruct{actionX, toolbarY}, m_position);
-	m_button[U"rate"].putRelative(PositionStruct{actionX + actionStep, toolbarY}, m_position);
-	m_button[U"delete"].putRelative(PositionStruct{actionX + actionStep * 2, toolbarY}, m_position);
-	m_button[U"budget"].putRelative(PositionStruct{actionX + actionStep * 3, toolbarY}, m_position);
-	m_button[U"setting"].putRelative(PositionStruct{actionX + actionStep * 4, toolbarY}, m_position);
-	m_button[U"bgm"].putRelative(PositionStruct{actionX + actionStep * 5, toolbarY}, m_position);
-	m_button[U"save"].putRelative(PositionStruct{actionX + actionStep * 6, toolbarY}, m_position);
-	
+	putButton(U"information", actionX);
+	putButton(U"rate", actionX + step);
+	putButton(U"delete", actionX + step * 2);
+	putButton(U"budget", actionX + step * 3);
+	putButton(U"setting", actionX + step * 4);
+	putButton(U"bgm", actionX + step * 5);
+	putButton(U"save", actionX + step * 6);
+
+	const int zoomCenterX = zoomLeft + zoomWidth / 2;
+	const Rect zoomOutArea{zoomCenterX - 38, m_size.y - 37, 36, 32};
+	const Rect zoomInArea{zoomCenterX + 2, m_size.y - 37, 36, 32};
+	zoomOutArea.draw(Color(59, 68, 71));
+	zoomInArea.draw(Color(59, 68, 71));
+	m_button[U"zoom_out"].putRelativeCentered(zoomOutArea, m_position);
+	m_button[U"zoom_in"].putRelativeCentered(zoomInArea, m_position);
+	(*m_font12)(U"{:.1f}×"_fmt(mapZoom)).drawAt(zoomCenterX, 12);
+
 	// RCOIFメータを表示
-	(*m_font8)(U"R").draw(m_menu_buttons_pos.x + m_size.x-80+3, m_size.y-15+2, Color(Palette::White));
-	(*m_font8)(U"C").draw(m_menu_buttons_pos.x + m_size.x-80+3+8, m_size.y-15+2, Color(Palette::White));
-	(*m_font8)(U"O").draw(m_menu_buttons_pos.x + m_size.x-80+3+16, m_size.y-15+2, Color(Palette::White));
-	(*m_font8)(U"I").draw(m_menu_buttons_pos.x + m_size.x-80+3+24, m_size.y-15+2, Color(Palette::White));
-	(*m_font8)(U"F").draw(m_menu_buttons_pos.x + m_size.x-80+3+32, m_size.y-15+2, Color(Palette::White));
-	
-	Rect(m_menu_buttons_pos.x + m_size.x-80, m_size.y-15, 8, -max(simulation.demand.residential*0.3, 1.0)).draw(Color(39, 174, 96));
-	Rect(m_menu_buttons_pos.x + m_size.x-80+8, m_size.y-15, 8, -max(simulation.demand.commercial*0.3, 1.0)).draw(Color(9, 132, 227));
-	Rect(m_menu_buttons_pos.x + m_size.x-80+16, m_size.y-15, 8, -max(simulation.demand.office*0.3, 1.0)).draw(Color(0, 206, 201));
-	Rect(m_menu_buttons_pos.x + m_size.x-80+24, m_size.y-15, 8, -max(simulation.demand.industrial*0.3, 1.0)).draw(Color(253, 203, 110));
-	Rect(m_menu_buttons_pos.x + m_size.x-80+32, m_size.y-15, 8, -max(simulation.demand.farm*0.3, 1.0)).draw(Color(211, 84, 0));
-	
+	const auto drawDemand = [&](const String& label, int column, double demand, const Color& color) {
+		const int x = demandX + column * meterColumnWidth;
+		Rect(x, m_size.y - 12, meterColumnWidth, -Max(demand * 0.3, 1.0)).draw(color);
+		(*m_font8)(label).drawAt(x + meterColumnWidth / 2, m_size.y - 6);
+	};
+	drawDemand(U"R", 0, simulation.demand.residential, Color(39, 174, 96));
+	drawDemand(U"C", 1, simulation.demand.commercial, Color(9, 132, 227));
+	drawDemand(U"O", 2, simulation.demand.office, Color(0, 206, 201));
+	drawDemand(U"I", 3, simulation.demand.industrial, Color(253, 203, 110));
+	drawDemand(U"F", 4, simulation.demand.farm, Color(211, 84, 0));
 }
 
-CBAddon* Menu::draw(bool& needUpdate, SimulationSnapshot& simulation) {
+CBAddon* Menu::draw(bool& needUpdate, SimulationSnapshot& simulation, double& mapZoom) {
 	m_render.draw(m_position.x, m_position.y);
+
+	const bool zoomIn = m_button[U"zoom_in"].pushRelative(m_position);
+	const bool zoomOut = m_button[U"zoom_out"].pushRelative(m_position);
+	if (zoomIn || zoomOut) {
+		m_button[U"zoom_in"].release();
+		m_button[U"zoom_out"].release();
+		const double newZoom = Clamp(mapZoom + (zoomIn ? ZoomStep : -ZoomStep), MinZoom, MaxZoom);
+		if (newZoom != mapZoom) {
+			mapZoom = newZoom;
+			needUpdate = true;
+		}
+	}
 	
 	// ボタンが押されたときの動作
 	if (m_button[U"cursor"].pushRelative(m_position)) {

@@ -31,6 +31,7 @@ namespace specific {
 
 	bool isCursorEntered(Vec2 before_cursor_pos);
 	void changeCursor();
+	Point mapEdgeTouchDirection(int mapBottom, const Rect& popup);
 
 	bool openSaveData(String& file_path);
 	bool selectSaveDataDestination(String& file_path, const String& suggested_file_name);

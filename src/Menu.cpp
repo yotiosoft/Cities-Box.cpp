@@ -528,8 +528,19 @@ CBAddon* Menu::draw(bool& needUpdate, SimulationSnapshot& simulation, double& ma
 }
 
 bool Menu::isPointerOverPopup() const {
-	return m_show_bgm_menu && m_bgm_popup_rect.mouseOver();
+	return m_show_bgm_menu && m_popup_rect.mouseOver();
 }
+
+#if SIV3D_PLATFORM(WEB)
+int Menu::mapAreaBottom() const {
+	return m_position.y - (m_show_addons.isEmpty() ? 0
+		: UIConfig::AddonMenuIconRowHeight + UIConfig::AddonMenuDetailsHeight);
+}
+
+Rect Menu::activePopupRect() const {
+	return (m_show_rate_menu || m_show_budget_menu || m_show_bgm_menu) ? m_popup_rect : Rect{};
+}
+#endif
 
 bool Menu::bgmMenu() {
 	if (!m_show_bgm_menu || !m_sound) {
@@ -547,9 +558,9 @@ bool Menu::bgmMenu() {
 	const int bgmCenterX = m_position.x + static_cast<int>(m_button[U"bgm"].getHitbox().center().x);
 	const int left = Clamp(bgmCenterX - panelWidth / 2, 0, Scene::Width() - panelWidth);
 	const int top = m_position.y - panelHeight;
-	m_bgm_popup_rect = Rect(left, top, panelWidth, panelHeight);
-	m_bgm_popup_rect.draw(Color(45, 52, 54, 245));
-	m_bgm_popup_rect.drawFrame(1, Color(95, 102, 104));
+	m_popup_rect = Rect(left, top, panelWidth, panelHeight);
+	m_popup_rect.draw(Color(45, 52, 54, 245));
+	m_popup_rect.drawFrame(1, Color(95, 102, 104));
 
 	(*m_font16)(U"BGM設定").draw(left + 14, top + 9);
 
@@ -638,7 +649,8 @@ bool Menu::budgetMenu(SimulationSnapshot& simulation) {
 	const int budgetCenterX = m_position.x + static_cast<int>(m_button[U"budget"].getHitbox().center().x);
 	const int left = Clamp(budgetCenterX - panelWidth / 2, 0, Scene::Width() - panelWidth);
 	const int top = m_position.y - panelHeight;
-	Rect(left, top, panelWidth, panelHeight).draw(Color(45, 52, 54, 235));
+	m_popup_rect = Rect(left, top, panelWidth, panelHeight);
+	m_popup_rect.draw(Color(45, 52, 54, 235));
 	(*m_font16)(U"予算・税金").draw(left + 12, top + 8);
 	(*m_font12)(U"各月の予算と税金。税率10%超で需要・稼働率が低下").draw(left + 12, top + 27, Color(200));
 
@@ -802,7 +814,8 @@ bool Menu::rateMenu() {
 	const int rateCenterX = m_position.x + static_cast<int>(m_button[U"rate"].getHitbox().center().x);
 	const int left = Clamp(rateCenterX - panelWidth / 2, 0, Scene::Width() - panelWidth);
 	const int top = m_position.y - panelHeight;
-	Rect(left, top, panelWidth, panelHeight).draw(Color(100, 100, 100));
+	m_popup_rect = Rect(left, top, panelWidth, panelHeight);
+	m_popup_rect.draw(Color(100, 100, 100));
 	
 	m_rate_button[RateID::LandPrice].put(PositionStruct{left + 7, top + 5});
 	m_rate_button[RateID::CrimeRate].put(PositionStruct{left + 7 + buttonStep, top + 5});

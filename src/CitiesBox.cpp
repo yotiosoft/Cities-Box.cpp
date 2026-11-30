@@ -121,19 +121,23 @@ void CitiesBox() {
 		}
 
 		// カメラの操作
-		if (KeyLeft.pressed()) {
+		Point touchPan{0, 0};
+#if SIV3D_PLATFORM(WEB)
+		touchPan = specific::mapEdgeTouchDirection(menu.mapAreaBottom(), menu.activePopupRect());
+#endif
+		if (KeyLeft.pressed() || touchPan.x < 0) {
 			camera.position.x -= 20;
 			updateMap = true;
 		}
-		if (KeyRight.pressed()) {
+		if (KeyRight.pressed() || touchPan.x > 0) {
 			camera.position.x += 20;
 			updateMap = true;
 		}
-		if (KeyUp.pressed()) {
+		if (KeyUp.pressed() || touchPan.y < 0) {
 			camera.position.y -= 10;
 			updateMap = true;
 		}
-		if (KeyDown.pressed()) {
+		if (KeyDown.pressed() || touchPan.y > 0) {
 			camera.position.y += 10;
 			updateMap = true;
 		}

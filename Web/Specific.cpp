@@ -10,6 +10,100 @@
 #include "Specific.hpp"
 #include <emscripten.h>
 
+EM_JS(int, citiesBoxMapEdgeTouchDirection, (int sceneWidth, int mapBottom,
+	double sceneOriginX, double sceneOriginY, double sceneUnitsPerPixel,
+	int popupX, int popupY, int popupWidth, int popupHeight), {
+	if (!Module.citiesBoxMapEdgeTouch) {
+		const canvas = Module["canvas"];
+		let updateDirection;
+		let touchId = null;
+		let touch = null;
+		let pendingDirection = 0;
+
+		// Capture edge gestures before GLFW converts canvas touches into mouse input.
+		const capture = { capture: true, passive: false };
+		const consume = (event) => {
+			event.preventDefault();
+			event.stopPropagation();
+		};
+		const target = canvas.parentElement;
+		target.addEventListener("touchstart", (event) => {
+			if (event.target !== canvas) return;
+			if (touchId !== null) {
+				consume(event);
+				return;
+			}
+			if (event.touches.length !== 1) return;
+
+			const firstTouch = event.changedTouches[0];
+			const direction = updateDirection(firstTouch);
+			if (!direction) return;
+			touchId = firstTouch.identifier;
+			touch = firstTouch;
+			pendingDirection = direction;
+			consume(event);
+		}, capture);
+		target.addEventListener("touchmove", (event) => {
+			if (event.target !== canvas || touchId === null) return;
+			touch = Array.from(event.touches).find((point) => point.identifier === touchId) || null;
+			consume(event);
+		}, capture);
+		const finish = (event) => {
+			if (event.target !== canvas || touchId === null) return;
+			touch = Array.from(event.touches).find((point) => point.identifier === touchId) || null;
+			if (event.type === "touchcancel") pendingDirection = 0;
+			if (event.targetTouches.length === 0) touchId = null;
+			consume(event);
+		};
+		target.addEventListener("touchend", finish, capture);
+		target.addEventListener("touchcancel", finish, capture);
+		const reset = () => {
+			touchId = null;
+			touch = null;
+			pendingDirection = 0;
+		};
+		window.addEventListener("blur", reset);
+		document.addEventListener("visibilitychange", () => {
+			if (document.hidden) reset();
+		});
+
+		Module.citiesBoxMapEdgeTouch = (getDirection) => {
+			updateDirection = getDirection;
+			// Keep a short tap that starts and ends between game frames.
+			const direction = pendingDirection || (touch ? getDirection(touch) : 0);
+			pendingDirection = 0;
+			return direction;
+		};
+	}
+
+	return Module.citiesBoxMapEdgeTouch((touch) => {
+		const canvas = Module["canvas"];
+		const bounds = canvas.getBoundingClientRect();
+		if (!bounds.width || !bounds.height) return 0;
+		const unitsX = canvas.width / bounds.width * sceneUnitsPerPixel;
+		const unitsY = canvas.height / bounds.height * sceneUnitsPerPixel;
+		const x = (touch.clientX - bounds.left) * unitsX + sceneOriginX;
+		const y = (touch.clientY - bounds.top) * unitsY + sceneOriginY;
+		if (x < 0 || x >= sceneWidth || y < 0 || y >= mapBottom) return 0;
+		if (x >= popupX && x < popupX + popupWidth && y >= popupY && y < popupY + popupHeight) return 0;
+
+		const edgeWidth = Math.min(32 * unitsX, sceneWidth / 4);
+		const edgeHeight = Math.min(32 * unitsY, mapBottom / 4);
+		const horizontal = x < edgeWidth ? 1 : x >= sceneWidth - edgeWidth ? 2 : 0;
+		const vertical = y < edgeHeight ? 4 : y >= mapBottom - edgeHeight ? 8 : 0;
+		return horizontal | vertical;
+	});
+});
+
+Point specific::mapEdgeTouchDirection(int mapBottom, const Rect& popup) {
+	const Vec2 origin = Scene::ClientToScene(Vec2{0, 0});
+	const double unitsPerPixel = Scene::ClientToScene(Vec2{1, 0}).x - origin.x;
+	const int direction = citiesBoxMapEdgeTouchDirection(Scene::Width(), mapBottom,
+		origin.x, origin.y, unitsPerPixel, popup.x, popup.y, popup.w, popup.h);
+	return Point{ ((direction & 2) != 0) - ((direction & 1) != 0),
+		((direction & 8) != 0) - ((direction & 4) != 0) };
+}
+
 EM_ASYNC_JS(int, citiesBoxSelectSaveDestination, (const char* suggestedFileName), {
 	const suggestedName = UTF8ToString(suggestedFileName);
 

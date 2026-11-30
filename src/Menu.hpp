@@ -57,6 +57,10 @@ public:
 	bool budgetMenu(SimulationSnapshot& simulation);
 	bool bgmMenu();
 	bool isPointerOverPopup() const;
+#if SIV3D_PLATFORM(WEB)
+	int mapAreaBottom() const;
+	Rect activePopupRect() const;
+#endif
 	
 private:
 	PositionStruct m_position;
@@ -91,7 +95,7 @@ private:
 	bool m_show_budget_menu;
 	bool m_show_bgm_menu;
 	int m_bgm_scroll;
-	Rect m_bgm_popup_rect;
+	Rect m_popup_rect;
 	RateID::Type m_show_rate_id;
 	
 };

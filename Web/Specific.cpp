@@ -28,16 +28,28 @@ EM_JS(int, citiesBoxMapEdgeTouchDirection, (int sceneWidth, int mapBottom,
 		canvas.style.touchAction = "none";
 
 		if (navigator.maxTouchPoints > 0 || matchMedia("(any-pointer: coarse)").matches) {
-			const labels = [[1, "←", "左"], [2, "→", "右"], [4, "↑", "上"], [8, "↓", "下"]];
-			labels.forEach((entry) => {
-				const direction = entry[0];
+			const controls = [
+				{ direction: 1, rotation: 135, label: "左" },
+				{ direction: 2, rotation: -45, label: "右" },
+				{ direction: 4, rotation: -135, label: "上" },
+				{ direction: 8, rotation: 45, label: "下" },
+			];
+			controls.forEach((control) => {
+				const direction = control.direction;
 				const button = document.createElement("button");
 				button.type = "button";
-				button.textContent = entry[1];
-				button.setAttribute("aria-label", entry[2] + "へマップを移動");
+				button.setAttribute("aria-label", control.label + "へマップを移動");
 				button.style.cssText = "position:fixed;z-index:9;width:44px;height:44px;padding:0;"
-					+ "border:1px solid #ffffff99;border-radius:50%;background:#20262bda;color:white;"
-					+ "font:24px sans-serif;touch-action:none;user-select:none;";
+					+ "border:0;border-radius:50%;appearance:none;-webkit-appearance:none;"
+					+ "background:radial-gradient(circle,rgba(18,24,29,.38) 14px,transparent 15px);"
+					+ "touch-action:none;user-select:none;-webkit-user-select:none;"
+					+ "-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;";
+				const arrow = document.createElement("span");
+				arrow.setAttribute("aria-hidden", "true");
+				arrow.style.cssText = "position:absolute;left:50%;top:50%;width:8px;height:8px;"
+					+ "border-right:2px solid rgba(255,255,255,.82);border-bottom:2px solid rgba(255,255,255,.82);"
+					+ "pointer-events:none;transform:translate(-50%,-50%) rotate(" + control.rotation + "deg);";
+				button.appendChild(arrow);
 				button.addEventListener("pointerdown", (event) => {
 					if (event.button !== 0 || buttonPointer !== null || touchId !== null || edgePointer !== null) return;
 					buttonPointer = event.pointerId;

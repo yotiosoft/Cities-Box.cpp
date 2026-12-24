@@ -126,19 +126,19 @@ void CitiesBox() {
 		touchPan = specific::mapEdgeTouchDirection(menu.mapAreaBottom(), menu.activePopupRect());
 #endif
 		if (KeyLeft.pressed() || touchPan.x < 0) {
-			camera.position.x -= 20;
+			camera.position.x -= 20 * Max(1, -touchPan.x);
 			updateMap = true;
 		}
 		if (KeyRight.pressed() || touchPan.x > 0) {
-			camera.position.x += 20;
+			camera.position.x += 20 * Max(1, touchPan.x);
 			updateMap = true;
 		}
 		if (KeyUp.pressed() || touchPan.y < 0) {
-			camera.position.y -= 10;
+			camera.position.y -= 10 * Max(1, -touchPan.y);
 			updateMap = true;
 		}
 		if (KeyDown.pressed() || touchPan.y > 0) {
-			camera.position.y += 10;
+			camera.position.y += 10 * Max(1, touchPan.y);
 			updateMap = true;
 		}
 		

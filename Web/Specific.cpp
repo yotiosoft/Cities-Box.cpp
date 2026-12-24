@@ -18,7 +18,73 @@ EM_JS(int, citiesBoxMapEdgeTouchDirection, (int sceneWidth, int mapBottom,
 		let updateDirection;
 		let touchId = null;
 		let touch = null;
+		let edgePointer = null;
+		let edgePoint = null;
 		let pendingDirection = 0;
+		let buttonDirection = 0;
+		let buttonPointer = null;
+		const buttons = [];
+		const target = canvas.parentElement;
+		canvas.style.touchAction = "none";
+
+		if (navigator.maxTouchPoints > 0 || matchMedia("(any-pointer: coarse)").matches) {
+			const labels = [[1, "←", "左"], [2, "→", "右"], [4, "↑", "上"], [8, "↓", "下"]];
+			labels.forEach((entry) => {
+				const direction = entry[0];
+				const button = document.createElement("button");
+				button.type = "button";
+				button.textContent = entry[1];
+				button.setAttribute("aria-label", entry[2] + "へマップを移動");
+				button.style.cssText = "position:fixed;z-index:9;width:44px;height:44px;padding:0;"
+					+ "border:1px solid #ffffff99;border-radius:50%;background:#20262bda;color:white;"
+					+ "font:24px sans-serif;touch-action:none;user-select:none;";
+				button.addEventListener("pointerdown", (event) => {
+					if (event.button !== 0 || buttonPointer !== null || touchId !== null || edgePointer !== null) return;
+					buttonPointer = event.pointerId;
+					buttonDirection = direction;
+					pendingDirection = direction;
+					button.setPointerCapture(event.pointerId);
+				});
+				const release = (event) => {
+					if (event.pointerId !== buttonPointer) return;
+					buttonPointer = null;
+					buttonDirection = 0;
+					if (event.type !== "pointerup") pendingDirection = 0;
+				};
+				button.addEventListener("pointerup", release);
+				button.addEventListener("pointercancel", release);
+				button.addEventListener("lostpointercapture", release);
+				button.addEventListener("click", (event) => {
+					if (event.detail === 0 || !window.PointerEvent) pendingDirection = direction;
+				});
+				button.addEventListener("contextmenu", (event) => event.preventDefault());
+				target.appendChild(button);
+				buttons.push(button);
+			});
+		}
+
+		canvas.addEventListener("pointerdown", (event) => {
+			if (event.pointerType !== "touch" || !event.isPrimary || buttonPointer !== null) return;
+			const direction = updateDirection(event);
+			if (!direction) return;
+			edgePointer = event.pointerId;
+			edgePoint = event;
+			if (touchId === null) pendingDirection = direction;
+			canvas.setPointerCapture(event.pointerId);
+			event.preventDefault();
+		});
+		canvas.addEventListener("pointermove", (event) => {
+			if (event.pointerId === edgePointer) edgePoint = event;
+		});
+		const releaseEdgePointer = (event) => {
+			if (event.pointerId !== edgePointer) return;
+			edgePointer = null;
+			edgePoint = null;
+			if (event.type !== "pointerup") pendingDirection = 0;
+		};
+		canvas.addEventListener("pointerup", releaseEdgePointer);
+		canvas.addEventListener("pointercancel", releaseEdgePointer);
+		canvas.addEventListener("lostpointercapture", releaseEdgePointer);
 
 		// Capture edge gestures before GLFW converts canvas touches into mouse input.
 		const capture = { capture: true, passive: false };
@@ -26,21 +92,20 @@ EM_JS(int, citiesBoxMapEdgeTouchDirection, (int sceneWidth, int mapBottom,
 			event.preventDefault();
 			event.stopPropagation();
 		};
-		const target = canvas.parentElement;
 		target.addEventListener("touchstart", (event) => {
 			if (event.target !== canvas) return;
 			if (touchId !== null) {
 				consume(event);
 				return;
 			}
-			if (event.touches.length !== 1) return;
+			if (event.touches.length !== 1 || buttonPointer !== null) return;
 
 			const firstTouch = event.changedTouches[0];
 			const direction = updateDirection(firstTouch);
 			if (!direction) return;
 			touchId = firstTouch.identifier;
 			touch = firstTouch;
-			pendingDirection = direction;
+			if (edgePointer === null) pendingDirection = direction;
 			consume(event);
 		}, capture);
 		target.addEventListener("touchmove", (event) => {
@@ -60,28 +125,53 @@ EM_JS(int, citiesBoxMapEdgeTouchDirection, (int sceneWidth, int mapBottom,
 		const reset = () => {
 			touchId = null;
 			touch = null;
+			edgePointer = null;
+			edgePoint = null;
 			pendingDirection = 0;
+			buttonDirection = 0;
+			buttonPointer = null;
 		};
 		window.addEventListener("blur", reset);
 		document.addEventListener("visibilitychange", () => {
 			if (document.hidden) reset();
 		});
 
-		Module.citiesBoxMapEdgeTouch = (getDirection) => {
+		Module.citiesBoxMapEdgeTouch = (getDirection, getLayout) => {
 			updateDirection = getDirection;
+			if (buttons.length) {
+				const layout = getLayout();
+				buttons.forEach((button, index) => {
+					const position = layout[index];
+					button.hidden = !position;
+					if (!position) return;
+					button.style.left = position.x + "px";
+					button.style.top = position.y + "px";
+				});
+			}
 			// Keep a short tap that starts and ends between game frames.
-			const direction = pendingDirection || (touch ? getDirection(touch) : 0);
+			const point = edgePoint || touch;
+			const direction = pendingDirection ? pendingDirection | 16
+				: buttonDirection || (point ? getDirection(point) : 0);
 			pendingDirection = 0;
 			return direction;
 		};
 	}
 
-	return Module.citiesBoxMapEdgeTouch((touch) => {
+	const getGeometry = () => {
 		const canvas = Module["canvas"];
 		const bounds = canvas.getBoundingClientRect();
-		if (!bounds.width || !bounds.height) return 0;
+		if (!bounds.width || !bounds.height || sceneUnitsPerPixel <= 0) return null;
 		const unitsX = canvas.width / bounds.width * sceneUnitsPerPixel;
 		const unitsY = canvas.height / bounds.height * sceneUnitsPerPixel;
+		if (!unitsX || !unitsY) return null;
+		return { bounds, unitsX, unitsY };
+	};
+	const getDirection = (touch) => {
+		const geometry = getGeometry();
+		if (!geometry) return 0;
+		const bounds = geometry.bounds;
+		const unitsX = geometry.unitsX;
+		const unitsY = geometry.unitsY;
 		const x = (touch.clientX - bounds.left) * unitsX + sceneOriginX;
 		const y = (touch.clientY - bounds.top) * unitsY + sceneOriginY;
 		if (x < 0 || x >= sceneWidth || y < 0 || y >= mapBottom) return 0;
@@ -92,7 +182,41 @@ EM_JS(int, citiesBoxMapEdgeTouchDirection, (int sceneWidth, int mapBottom,
 		const horizontal = x < edgeWidth ? 1 : x >= sceneWidth - edgeWidth ? 2 : 0;
 		const vertical = y < edgeHeight ? 4 : y >= mapBottom - edgeHeight ? 8 : 0;
 		return horizontal | vertical;
-	});
+	};
+	const getLayout = () => {
+		const geometry = getGeometry();
+		if (!geometry) return [];
+		const bounds = geometry.bounds;
+		const unitsX = geometry.unitsX;
+		const unitsY = geometry.unitsY;
+		const toClientX = (x) => bounds.left + (x - sceneOriginX) / unitsX;
+		const toClientY = (y) => bounds.top + (y - sceneOriginY) / unitsY;
+		const viewport = window.visualViewport;
+		const viewportLeft = viewport ? viewport.offsetLeft : 0;
+		const viewportTop = viewport ? viewport.offsetTop : 0;
+		const left = Math.max(bounds.left, viewportLeft, toClientX(0));
+		const top = Math.max(bounds.top, viewportTop, toClientY(0));
+		const right = Math.min(bounds.right, viewport ? viewportLeft + viewport.width : innerWidth,
+			toClientX(sceneWidth));
+		const bottom = Math.min(bounds.bottom, viewport ? viewportTop + viewport.height : innerHeight,
+			toClientY(mapBottom));
+		const inset = 20;
+		const size = 44;
+		if (right - left < 2 * (inset + size) || bottom - top < 2 * (inset + size)) return [];
+		const centerX = (left + right - size) / 2;
+		const centerY = (top + bottom - size) / 2;
+		const positions = [{ x: left + inset, y: centerY }, { x: right - inset - size, y: centerY },
+			{ x: centerX, y: top + inset }, { x: centerX, y: bottom - inset - size }];
+		return positions.map((position) => {
+			const x = position.x;
+			const y = position.y;
+			const overlapsPopup = popupWidth > 0 && x < toClientX(popupX + popupWidth)
+				&& x + size > toClientX(popupX) && y < toClientY(popupY + popupHeight)
+				&& y + size > toClientY(popupY);
+			return overlapsPopup ? null : { x: Math.round(x), y: Math.round(y) };
+		});
+	};
+	return Module.citiesBoxMapEdgeTouch(getDirection, getLayout);
 });
 
 Point specific::mapEdgeTouchDirection(int mapBottom, const Rect& popup) {
@@ -100,8 +224,9 @@ Point specific::mapEdgeTouchDirection(int mapBottom, const Rect& popup) {
 	const double unitsPerPixel = Scene::ClientToScene(Vec2{1, 0}).x - origin.x;
 	const int direction = citiesBoxMapEdgeTouchDirection(Scene::Width(), mapBottom,
 		origin.x, origin.y, unitsPerPixel, popup.x, popup.y, popup.w, popup.h);
-	return Point{ ((direction & 2) != 0) - ((direction & 1) != 0),
-		((direction & 8) != 0) - ((direction & 4) != 0) };
+	const int step = (direction & 16) ? 3 : 1;
+	return Point{ (((direction & 2) != 0) - ((direction & 1) != 0)) * step,
+		(((direction & 8) != 0) - ((direction & 4) != 0)) * step };
 }
 
 EM_ASYNC_JS(int, citiesBoxSelectSaveDestination, (const char* suggestedFileName), {

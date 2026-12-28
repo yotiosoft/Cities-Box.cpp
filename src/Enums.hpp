@@ -39,6 +39,7 @@ namespace IconFont {
 		
 		Floppy				= 0xf0c7,
 		Plus				= 0xf067,
+		Minus				= 0xf068,
 		Compass				= 0xf568,
 		
 		Cursor				= 0xf245,
@@ -62,6 +63,7 @@ namespace IconFont {
 		Delete				= 0xf12d,
 		Budget				= 0xf53c,
 		Setting				= 0xf013,
+		Music				= 0xf001,
 		Save				= 0xf0c7,
 		
 		Crime				= 0xf6de,

@@ -38,11 +38,14 @@ public:
 	
 	// 配置
 	void put(PositionStruct newPosition);
-	void putRelative(PositionStruct newPosition, PositionStruct leftTop);
+	void putRelative(PositionStruct newPosition, PositionStruct leftTop, double scale = 1.0);
+	void putRelativeCentered(const Rect& hitbox, PositionStruct leftTop);
 	
 	// 押されたかどうか
 	bool push();
 	bool pushRelative(PositionStruct leftTop);
+	const Rect& getHitbox() const { return m_hitbox; }
+	static void suppressInputUntilMouseRelease();
 	
 	// アクティブかどうか
 	bool isActive();
@@ -51,11 +54,14 @@ public:
 	void release();
 	
 private:
+	void drawRelative(const Rect& textureArea, PositionStruct leftTop);
+
 	Texture m_button_texture;
 	
 	ButtonMode m_button_mode;
 	
 	PositionStruct m_position;
+	Rect m_hitbox;
 	Size m_size;
 	Size m_icon_size;
 	
@@ -66,6 +72,8 @@ private:
 	PositionStruct m_label_position;
 	
 	bool m_active;
+	static bool s_input_suppressed;
+	static bool isInputSuppressed();
 };
 
 #endif /* Button_hpp */

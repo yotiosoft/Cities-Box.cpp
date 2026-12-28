@@ -6,8 +6,16 @@
 //
 
 #include "Menu.hpp"
+#include "Sound.hpp"
 
-void Menu::set(PositionStruct newPosition, Size newSize, CityMap* newMap, Font* newFont8, Font* newFont12, Font* newFont16) {
+namespace {
+	constexpr int ZoomIconSize = 18;
+	constexpr double ZoomStep = 0.5;
+	constexpr double MinZoom = 0.5;
+	constexpr double MaxZoom = 3.0;
+}
+
+void Menu::set(PositionStruct newPosition, Size newSize, CityMap* newMap, Sound* newSound, Font* newFont8, Font* newFont12, Font* newFont16) {
 	m_position = newPosition;
 	m_size = newSize;
 	
@@ -16,6 +24,7 @@ void Menu::set(PositionStruct newPosition, Size newSize, CityMap* newMap, Font* 
 	m_font16 = newFont16;
 	
 	m_map = newMap;
+	m_sound = newSound;
 	
 	m_selected_addon = nullptr;
 	
@@ -40,7 +49,10 @@ void Menu::set(PositionStruct newPosition, Size newSize, CityMap* newMap, Font* 
 	m_button[U"delete"].set(IconFont::Delete, 30, 30, PositionStruct{0, 2});
 	m_button[U"budget"].set(IconFont::Budget, 30, 26, PositionStruct{-1, 4});
 	m_button[U"setting"].set(IconFont::Setting, 30, 28, PositionStruct{1, 1});
+	m_button[U"bgm"].set(IconFont::Music, 30, 28, PositionStruct{1, 1});
 	m_button[U"save"].set(IconFont::Save, 30, 30, PositionStruct{2, 2});
+	m_button[U"zoom_in"].set(IconFont::Plus, ZoomIconSize, ZoomIconSize, PositionStruct{0, 0});
+	m_button[U"zoom_out"].set(IconFont::Minus, ZoomIconSize, ZoomIconSize, PositionStruct{0, 0});
 	
 	m_menu_mode = MenuMode::None;
 	
@@ -51,11 +63,14 @@ void Menu::set(PositionStruct newPosition, Size newSize, CityMap* newMap, Font* 
 	
 	m_show_rate_menu = false;
 	m_show_budget_menu = false;
+	m_show_bgm_menu = false;
+	m_bgm_scroll = 0;
 	
 	// 効果テクスチャを用意
-	m_effect_icons[RateID::CrimeRate] = Texture{Icon(IconFont::Crime), 16};
-	m_effect_icons[RateID::EducationRate] = Texture{Icon(IconFont::Education), 16};
-	m_effect_icons[RateID::LandPrice] = Texture{Icon(IconFont::LandPrice), 16};
+	const int effectIconSize = UIConfig::scaleIcon(16);
+	m_effect_icons[RateID::CrimeRate] = Texture{Icon(IconFont::Crime), effectIconSize};
+	m_effect_icons[RateID::EducationRate] = Texture{Icon(IconFont::Education), effectIconSize};
+	m_effect_icons[RateID::LandPrice] = Texture{Icon(IconFont::LandPrice), effectIconSize};
 	/*
 	 m_effect_icons[U"durability"] = Texture(Icon(IconFont::Durability, 16));
 	m_effect_icons[U"firing_rate"] = Texture(Icon(IconFont::Firing, 16));
@@ -132,50 +147,88 @@ void Menu::getSelectedAddon() {
 	
 }
 
-void Menu::update(const SimulationSnapshot& simulation) {
+void Menu::update(const SimulationSnapshot& simulation, double mapZoom) {
 	m_render.clear(Color(45, 52, 54));
 	ScopedRenderTarget2D rt(m_render);
 	
-	m_button[U"cursor"].putRelative(PositionStruct{m_menu_buttons_pos.x + 10, 0}, m_position);
-	 
-	m_button[U"road"].putRelative(PositionStruct{m_menu_buttons_pos.x + 55, 0}, m_position);
-	m_button[U"train"].putRelative(PositionStruct{m_menu_buttons_pos.x + 55+35, 0}, m_position);
-	m_button[U"residential"].putRelative(PositionStruct{m_menu_buttons_pos.x + 55+70, 0}, m_position);
-	m_button[U"commercial"].putRelative(PositionStruct{m_menu_buttons_pos.x + 55+105, 0}, m_position);
-	m_button[U"office"].putRelative(PositionStruct{m_menu_buttons_pos.x + 55+140, 0}, m_position);
-	m_button[U"industrial"].putRelative(PositionStruct{m_menu_buttons_pos.x + 55+175, 0}, m_position);
-	m_button[U"farm"].putRelative(PositionStruct{m_menu_buttons_pos.x + 55+210, 0}, m_position);
-	m_button[U"public"].putRelative(PositionStruct{m_menu_buttons_pos.x + 55+245, 0}, m_position);
-	
-	m_button[U"park"].putRelative(PositionStruct{m_menu_buttons_pos.x + 345, 0}, m_position);
-	m_button[U"ship"].putRelative(PositionStruct{m_menu_buttons_pos.x + 345+35, 0}, m_position);
-	m_button[U"air_port"].putRelative(PositionStruct{m_menu_buttons_pos.x + 345+70, 0}, m_position);
-	m_button[U"tile"].putRelative(PositionStruct{m_menu_buttons_pos.x + 345+105, 0}, m_position);
-	
-	m_button[U"information"].putRelative(PositionStruct{m_menu_buttons_pos.x + 495, 0}, m_position);
-	m_button[U"rate"].putRelative(PositionStruct{m_menu_buttons_pos.x + 495+35, 0}, m_position);
-	m_button[U"delete"].putRelative(PositionStruct{m_menu_buttons_pos.x + 495+70, 0}, m_position);
-	m_button[U"budget"].putRelative(PositionStruct{m_menu_buttons_pos.x + 495+105, 0}, m_position);
-	m_button[U"setting"].putRelative(PositionStruct{m_menu_buttons_pos.x + 495+140, 0}, m_position);
-	m_button[U"save"].putRelative(PositionStruct{m_menu_buttons_pos.x + 495+175, 0}, m_position);
-	
+	const int step = UIConfig::ToolbarIconStep;
+	const int cursorX = 10;
+	const int roadX = cursorX + step + 10;
+	const int parkX = roadX + step * 8 + 10;
+	const int actionX = parkX + step * 4 + 10;
+	constexpr int zoomWidth = 88;
+	constexpr int meterColumnWidth = 8;
+	constexpr int meterWidth = meterColumnWidth * 5;
+	constexpr int meterGap = 8;
+	const int zoomLeft = m_menu_buttons_pos.x + m_size.x - zoomWidth;
+	const int demandX = zoomLeft - meterGap - meterWidth;
+	const double toolbarScale = Min(1.0, Max(1, demandX - m_menu_buttons_pos.x - meterGap) / static_cast<double>(actionX + step * 7));
+	const int toolbarY = (m_size.y - static_cast<int>(UIConfig::scaleIcon(30) * toolbarScale)) / 2;
+	const auto putButton = [&](const String& name, int x) {
+		const int scaledX = static_cast<int>(std::round(x * toolbarScale));
+		m_button[name].putRelative(PositionStruct{m_menu_buttons_pos.x + scaledX, toolbarY}, m_position, toolbarScale);
+	};
+
+	putButton(U"cursor", cursorX);
+
+	putButton(U"road", roadX);
+	putButton(U"train", roadX + step);
+	putButton(U"residential", roadX + step * 2);
+	putButton(U"commercial", roadX + step * 3);
+	putButton(U"office", roadX + step * 4);
+	putButton(U"industrial", roadX + step * 5);
+	putButton(U"farm", roadX + step * 6);
+	putButton(U"public", roadX + step * 7);
+
+	putButton(U"park", parkX);
+	putButton(U"ship", parkX + step);
+	putButton(U"air_port", parkX + step * 2);
+	putButton(U"tile", parkX + step * 3);
+
+	putButton(U"information", actionX);
+	putButton(U"rate", actionX + step);
+	putButton(U"delete", actionX + step * 2);
+	putButton(U"budget", actionX + step * 3);
+	putButton(U"setting", actionX + step * 4);
+	putButton(U"bgm", actionX + step * 5);
+	putButton(U"save", actionX + step * 6);
+
+	const int zoomCenterX = zoomLeft + zoomWidth / 2;
+	const Rect zoomOutArea{zoomCenterX - 38, m_size.y - 37, 36, 32};
+	const Rect zoomInArea{zoomCenterX + 2, m_size.y - 37, 36, 32};
+	zoomOutArea.draw(Color(59, 68, 71));
+	zoomInArea.draw(Color(59, 68, 71));
+	m_button[U"zoom_out"].putRelativeCentered(zoomOutArea, m_position);
+	m_button[U"zoom_in"].putRelativeCentered(zoomInArea, m_position);
+	(*m_font12)(U"{:.1f}×"_fmt(mapZoom)).drawAt(zoomCenterX, 12);
+
 	// RCOIFメータを表示
-	(*m_font8)(U"R").draw(m_menu_buttons_pos.x + m_size.x-80+3, m_size.y-15+2, Color(Palette::White));
-	(*m_font8)(U"C").draw(m_menu_buttons_pos.x + m_size.x-80+3+8, m_size.y-15+2, Color(Palette::White));
-	(*m_font8)(U"O").draw(m_menu_buttons_pos.x + m_size.x-80+3+16, m_size.y-15+2, Color(Palette::White));
-	(*m_font8)(U"I").draw(m_menu_buttons_pos.x + m_size.x-80+3+24, m_size.y-15+2, Color(Palette::White));
-	(*m_font8)(U"F").draw(m_menu_buttons_pos.x + m_size.x-80+3+32, m_size.y-15+2, Color(Palette::White));
-	
-	Rect(m_menu_buttons_pos.x + m_size.x-80, m_size.y-15, 8, -max(simulation.demand.residential*0.3, 1.0)).draw(Color(39, 174, 96));
-	Rect(m_menu_buttons_pos.x + m_size.x-80+8, m_size.y-15, 8, -max(simulation.demand.commercial*0.3, 1.0)).draw(Color(9, 132, 227));
-	Rect(m_menu_buttons_pos.x + m_size.x-80+16, m_size.y-15, 8, -max(simulation.demand.office*0.3, 1.0)).draw(Color(0, 206, 201));
-	Rect(m_menu_buttons_pos.x + m_size.x-80+24, m_size.y-15, 8, -max(simulation.demand.industrial*0.3, 1.0)).draw(Color(253, 203, 110));
-	Rect(m_menu_buttons_pos.x + m_size.x-80+32, m_size.y-15, 8, -max(simulation.demand.farm*0.3, 1.0)).draw(Color(211, 84, 0));
-	
+	const auto drawDemand = [&](const String& label, int column, double demand, const Color& color) {
+		const int x = demandX + column * meterColumnWidth;
+		Rect(x, m_size.y - 12, meterColumnWidth, -Max(demand * 0.3, 1.0)).draw(color);
+		(*m_font8)(label).drawAt(x + meterColumnWidth / 2, m_size.y - 6);
+	};
+	drawDemand(U"R", 0, simulation.demand.residential, Color(39, 174, 96));
+	drawDemand(U"C", 1, simulation.demand.commercial, Color(9, 132, 227));
+	drawDemand(U"O", 2, simulation.demand.office, Color(0, 206, 201));
+	drawDemand(U"I", 3, simulation.demand.industrial, Color(253, 203, 110));
+	drawDemand(U"F", 4, simulation.demand.farm, Color(211, 84, 0));
 }
 
-CBAddon* Menu::draw(bool& needUpdate, SimulationSnapshot& simulation) {
+CBAddon* Menu::draw(bool& needUpdate, SimulationSnapshot& simulation, double& mapZoom) {
 	m_render.draw(m_position.x, m_position.y);
+
+	const bool zoomIn = m_button[U"zoom_in"].pushRelative(m_position);
+	const bool zoomOut = m_button[U"zoom_out"].pushRelative(m_position);
+	if (zoomIn || zoomOut) {
+		m_button[U"zoom_in"].release();
+		m_button[U"zoom_out"].release();
+		const double newZoom = Clamp(mapZoom + (zoomIn ? ZoomStep : -ZoomStep), MinZoom, MaxZoom);
+		if (newZoom != mapZoom) {
+			mapZoom = newZoom;
+			needUpdate = true;
+		}
+	}
 	
 	// ボタンが押されたときの動作
 	if (m_button[U"cursor"].pushRelative(m_position)) {
@@ -411,16 +464,49 @@ CBAddon* Menu::draw(bool& needUpdate, SimulationSnapshot& simulation) {
 	
 	if (m_button[U"rate"].pushRelative(m_position)) {
 		m_show_rate_menu = !m_show_rate_menu;
+		if (m_show_rate_menu) {
+			m_show_budget_menu = false;
+			m_show_bgm_menu = false;
+			m_button[U"budget"].release();
+			m_button[U"bgm"].release();
+		}
 		needUpdate = true;
 	}
 
 	if (m_button[U"budget"].pushRelative(m_position)) {
 		m_show_budget_menu = !m_show_budget_menu;
+		if (m_show_budget_menu) {
+			m_show_rate_menu = false;
+			m_show_bgm_menu = false;
+			m_button[U"rate"].release();
+			m_button[U"bgm"].release();
+		}
+		needUpdate = true;
+	}
+
+	if (m_button[U"bgm"].pushRelative(m_position)) {
+		m_show_bgm_menu = !m_show_bgm_menu;
+		m_bgm_scroll = 0;
+		if (m_show_bgm_menu) {
+			m_show_rate_menu = false;
+			m_show_budget_menu = false;
+			m_button[U"rate"].release();
+			m_button[U"budget"].release();
+		}
 		needUpdate = true;
 	}
 	
 	if (m_button[U"save"].pushRelative(m_position)) {
-		if (!m_map->save()) {
+		bool saveSucceeded = true;
+#if SIV3D_PLATFORM(WEB)
+		String savePath;
+		if (specific::selectSaveDataDestination(savePath, m_map->getMapFilePath())) {
+			saveSucceeded = m_map->saveAs(savePath);
+		}
+#else
+		saveSucceeded = m_map->save();
+#endif
+		if (!saveSucceeded) {
 			UnitaryTools::showErrorMessage(U"マップの保存に失敗しました。", m_map->getLastSaveError());
 		}
 		m_button[U"save"].release();
@@ -437,8 +523,109 @@ CBAddon* Menu::draw(bool& needUpdate, SimulationSnapshot& simulation) {
 			needUpdate = true;
 		}
 	}
-	
+
 	return m_selected_addon;
+}
+
+bool Menu::isPointerOverPopup() const {
+	return m_show_bgm_menu && m_popup_rect.mouseOver();
+}
+
+#if SIV3D_PLATFORM(WEB)
+int Menu::mapAreaBottom() const {
+	return m_position.y - (m_show_addons.isEmpty() ? 0
+		: UIConfig::AddonMenuIconRowHeight + UIConfig::AddonMenuDetailsHeight);
+}
+
+Rect Menu::activePopupRect() const {
+	return (m_show_rate_menu || m_show_budget_menu || m_show_bgm_menu) ? m_popup_rect : Rect{};
+}
+#endif
+
+bool Menu::bgmMenu() {
+	if (!m_show_bgm_menu || !m_sound) {
+		return false;
+	}
+
+	const int panelWidth = 300;
+	const int headerHeight = 42;
+	const int toggleHeight = 38;
+	const int rowHeight = 32;
+	const int maxVisibleRows = 6;
+	const int trackCount = static_cast<int>(m_sound->getBGMCount());
+	const int visibleRows = Min(Max(trackCount, 1), maxVisibleRows);
+	const int panelHeight = headerHeight + toggleHeight + visibleRows * rowHeight + 12;
+	const int bgmCenterX = m_position.x + static_cast<int>(m_button[U"bgm"].getHitbox().center().x);
+	const int left = Clamp(bgmCenterX - panelWidth / 2, 0, Scene::Width() - panelWidth);
+	const int top = m_position.y - panelHeight;
+	m_popup_rect = Rect(left, top, panelWidth, panelHeight);
+	m_popup_rect.draw(Color(45, 52, 54, 245));
+	m_popup_rect.drawFrame(1, Color(95, 102, 104));
+
+	(*m_font16)(U"BGM設定").draw(left + 14, top + 9);
+
+	const Rect toggleRow(left + 10, top + headerHeight, panelWidth - 20, toggleHeight - 4);
+	if (toggleRow.mouseOver()) {
+		toggleRow.draw(Color(65, 72, 74));
+	}
+	(*m_font12)(U"BGM").draw(left + 16, toggleRow.y + 8);
+	const Rect toggle(left + panelWidth - 76, toggleRow.y + 5, 54, 24);
+	toggle.draw(m_sound->isBGMEnabled() ? Color(9, 132, 227) : Color(90, 95, 96));
+	(*m_font12)(m_sound->isBGMEnabled() ? U"ON" : U"OFF").drawAt(toggle.center());
+
+	bool changed = false;
+	if (toggleRow.leftClicked()) {
+		m_sound->setBGMEnabled(!m_sound->isBGMEnabled());
+		changed = true;
+	}
+
+	const int listTop = top + headerHeight + toggleHeight;
+	const Rect listRect(left + 10, listTop, panelWidth - 20, visibleRows * rowHeight);
+	const int maxScroll = Max(trackCount - visibleRows, 0);
+	if (listRect.mouseOver() && maxScroll > 0) {
+		const double wheel = Mouse::Wheel();
+		if (wheel > 0) {
+			m_bgm_scroll = Max(m_bgm_scroll - 1, 0);
+		} else if (wheel < 0) {
+			m_bgm_scroll = Min(m_bgm_scroll + 1, maxScroll);
+		}
+	}
+	m_bgm_scroll = Clamp(m_bgm_scroll, 0, maxScroll);
+
+	if (trackCount == 0) {
+		(*m_font12)(U"再生できる曲がありません").draw(left + 16, listTop + 8, Color(190));
+	} else {
+		for (int row = 0; row < visibleRows; ++row) {
+			const int index = m_bgm_scroll + row;
+			if (index >= trackCount) {
+				break;
+			}
+			const Rect trackRow(left + 10, listTop + row * rowHeight, panelWidth - 30, rowHeight);
+			const bool selected = (index == m_sound->getPlayingBGMIndex());
+			if (selected) {
+				trackRow.draw(Color(9, 132, 227, 150));
+			} else if (trackRow.mouseOver()) {
+				trackRow.draw(Color(75, 82, 84));
+			}
+			(*m_font12)(selected ? U"▶ " : U"  ").draw(trackRow.x + 6, trackRow.y + 7);
+			(*m_font12)(m_sound->getBGMTitle(static_cast<size_t>(index))).draw(trackRow.x + 28, trackRow.y + 7);
+			if (trackRow.leftClicked()) {
+				m_sound->playBGM(static_cast<size_t>(index));
+				changed = true;
+			}
+		}
+	}
+
+	if (maxScroll > 0) {
+		const Rect scrollTrack(left + panelWidth - 14, listTop, 4, visibleRows * rowHeight);
+		scrollTrack.draw(Color(75, 82, 84));
+		const int thumbHeight = Max(20, scrollTrack.h * visibleRows / trackCount);
+		const int thumbTravel = scrollTrack.h - thumbHeight;
+		const int thumbY = scrollTrack.y + (thumbTravel * m_bgm_scroll / maxScroll);
+		Rect(scrollTrack.x, thumbY, scrollTrack.w, thumbHeight).draw(Color(160, 166, 168));
+	}
+
+	return changed;
 }
 
 bool Menu::budgetMenu(SimulationSnapshot& simulation) {
@@ -459,9 +646,11 @@ bool Menu::budgetMenu(SimulationSnapshot& simulation) {
 	const int panelWidth = 360;
 	const int rowHeight = 25;
 	const int panelHeight = 10 * rowHeight + 42;
-	const int left = m_position.x + m_menu_buttons_pos.x + 430;
+	const int budgetCenterX = m_position.x + static_cast<int>(m_button[U"budget"].getHitbox().center().x);
+	const int left = Clamp(budgetCenterX - panelWidth / 2, 0, Scene::Width() - panelWidth);
 	const int top = m_position.y - panelHeight;
-	Rect(left, top, panelWidth, panelHeight).draw(Color(45, 52, 54, 235));
+	m_popup_rect = Rect(left, top, panelWidth, panelHeight);
+	m_popup_rect.draw(Color(45, 52, 54, 235));
 	(*m_font16)(U"予算・税金").draw(left + 12, top + 8);
 	(*m_font12)(U"各月の予算と税金。税率10%超で需要・稼働率が低下").draw(left + 12, top + 27, Color(200));
 
@@ -511,22 +700,29 @@ void Menu::addonMenu() {
 		return;
 	}
 	
-	Rect(m_position.x+16, m_position.y-42, Scene::Width(), 42).draw(Color(9, 132, 227, 200));
-	Rect(m_position.x+16, m_position.y-80, Scene::Width(), 38).draw(Color(45, 52, 54, 200));
-	Rect(m_position.x, m_position.y-80, 16, 80).draw(Color(45, 52, 54, 200));
+	const int iconRowTop = m_position.y - UIConfig::AddonMenuIconRowHeight;
+	const int detailsTop = iconRowTop - UIConfig::AddonMenuDetailsHeight;
+	const int menuHeight = UIConfig::AddonMenuIconRowHeight + UIConfig::AddonMenuDetailsHeight;
+	Rect(m_position.x+16, iconRowTop, Scene::Width(), UIConfig::AddonMenuIconRowHeight).draw(Color(9, 132, 227, 200));
+	Rect(m_position.x+16, detailsTop, Scene::Width(), UIConfig::AddonMenuDetailsHeight).draw(Color(45, 52, 54, 200));
+	Rect(m_position.x, detailsTop, 16, menuHeight).draw(Color(45, 52, 54, 200));
 	
 	if (m_show_addons.size() > 0) {
 		int selectedI = -1, cursorI = -1;
 		for (int i=0; i<(int)m_show_addons.size(); i++) {
 			String addonName = m_show_addons[i]->getName(NameMode::English);
+			const int iconSize = UIConfig::AddonIconSize;
+			const int iconStep = UIConfig::AddonIconStep;
+			const int iconX = m_position.x + 30 + iconStep * i;
+			const int iconY = iconRowTop + (UIConfig::AddonMenuIconRowHeight - iconSize) / 2;
 			
-			bool cursorOn = (Cursor::Pos().x >= 30+32*i && Cursor::Pos().y >= m_position.y-40 && Cursor::Pos().x < 30+32*(i+1) && Cursor::Pos().y <= m_position.y-40+32);
+			bool cursorOn = (Cursor::Pos().x >= iconX && Cursor::Pos().y >= iconY && Cursor::Pos().x < iconX+iconSize && Cursor::Pos().y <= iconY+iconSize);
 			if (cursorOn || m_selected_addon_name == addonName) {
-				m_show_addons[i]->drawIcon(PositionStruct{m_position.x+30+32*i, m_position.y-37}, PositionStruct{0, 32}, Size(32, 32));
+				m_show_addons[i]->drawIcon(PositionStruct{iconX, iconY}, PositionStruct{0, 32}, Size(iconSize, iconSize));
 				
 				if (MouseL.down() &&
 					Cursor::Pos().x >= m_position.x+30 && Cursor::Pos().x <= m_position.x-30+m_size.x &&
-					Cursor::Pos().y >= m_position.y-37 && Cursor::Pos().y <= m_position.y-37+32) {
+					Cursor::Pos().y >= iconY && Cursor::Pos().y <= iconY+iconSize) {
 					if (m_selected_addon_name == addonName) {
 						m_selected_addon_name = U"";
 						m_selected_addon = nullptr;
@@ -544,48 +740,54 @@ void Menu::addonMenu() {
 				}
 			}
 			else {
-				m_show_addons[i]->drawIcon(PositionStruct{m_position.x+30+32*i, m_position.y-37}, PositionStruct{0, 0}, Size(32, 32));
+				m_show_addons[i]->drawIcon(PositionStruct{iconX, iconY}, PositionStruct{0, 0}, Size(iconSize, iconSize));
 			}
 		}
 		
 		if (cursorI == selectedI && selectedI >= 0) {
 			// 名前と説明
 			String nameJP = m_show_addons[selectedI]->getName(NameMode::Japanese);
-			(*m_font16)(nameJP).draw(m_position.x+30, m_position.y-80+2);
-			(*m_font12)(m_show_addons[selectedI]->getSummary()).draw(m_position.x+30, m_position.y-60+2);
+			const int nameY = detailsTop + 4;
+			const int summaryY = nameY + static_cast<int>((*m_font16)(nameJP).region().h) + UIConfig::AddonMenuTextGap;
+			(*m_font16)(nameJP).draw(m_position.x+30, nameY);
+			(*m_font12)(m_show_addons[selectedI]->getSummary()).draw(m_position.x+30, summaryY);
 			
 			// 効果アイコン
 			::map<RateID::Type, EffectStruct> effects = m_show_addons[selectedI]->getEffects();
 			int i = 0;
-			int leftmost = (*m_font16)(nameJP).region(Scene::Width() / 2, Scene::Height() / 2).w+50;
+			int leftmost = m_position.x + 50 + (*m_font16)(nameJP).region().w;
 			for (auto effect = effects.begin(); effect != effects.end(); effect++) {
 				if (!m_effect_icons[effect->first].isEmpty()) {
-					m_effect_icons[effect->first].draw(leftmost+i*48, m_position.y-75);
-					(*m_font12)(U"{:+}"_fmt(effect->second.influence)).draw(leftmost+i*48+22, m_position.y-75);
+					m_effect_icons[effect->first].draw(leftmost+i*48, nameY);
+					(*m_font12)(U"{:+}"_fmt(effect->second.influence)).draw(leftmost+i*48+22, nameY);
 					i++;
 				}
 			}
 		}
 		else if (cursorI >= 0) {
 			String nameJP = m_show_addons[cursorI]->getName(NameMode::Japanese);
-			(*m_font16)(nameJP).draw(m_position.x+30, m_position.y-80+2);
-			(*m_font12)(m_show_addons[cursorI]->getSummary()).draw(m_position.x+30, m_position.y-60+2);
+			const int nameY = detailsTop + 4;
+			const int summaryY = nameY + static_cast<int>((*m_font16)(nameJP).region().h) + UIConfig::AddonMenuTextGap;
+			(*m_font16)(nameJP).draw(m_position.x+30, nameY);
+			(*m_font12)(m_show_addons[cursorI]->getSummary()).draw(m_position.x+30, summaryY);
 			
 			// 効果アイコン
 			::map<RateID::Type, EffectStruct> effects = m_show_addons[cursorI]->getEffects();
 			int i = 0;
-			int leftmost = (*m_font16)(nameJP).region(Scene::Width() / 2, Scene::Height() / 2).w+50;
+			int leftmost = m_position.x + 50 + (*m_font16)(nameJP).region().w;
 			for (auto effect = effects.begin(); effect != effects.end(); effect++) {
 				if (!m_effect_icons[effect->first].isEmpty()) {
-					m_effect_icons[effect->first].draw(leftmost+i*48, m_position.y-75);
-					(*m_font12)(U"{:+}"_fmt(effect->second.influence)).draw(leftmost+i*48+22, m_position.y-75);
+					m_effect_icons[effect->first].draw(leftmost+i*48, nameY);
+					(*m_font12)(U"{:+}"_fmt(effect->second.influence)).draw(leftmost+i*48+22, nameY);
 					i++;
 				}
 			}
 		}
 		
 		for (int i=0; i<(int)m_category_buttons.size(); i++) {
-			m_category_buttons[i].second.put(PositionStruct{0, m_position.y-37+16*i});
+			const int categoryIconSize = UIConfig::scaleIcon(16);
+			const int categoryY = iconRowTop + UIConfig::AddonCategoryButtonGap + i * (categoryIconSize + UIConfig::AddonCategoryButtonGap);
+			m_category_buttons[i].second.put(PositionStruct{0, categoryY});
 			
 			if (m_category_buttons[i].second.push()) {
 				if (m_category_buttons[i].second.isActive()) {
@@ -606,12 +808,19 @@ void Menu::addonMenu() {
 }
 
 bool Menu::rateMenu() {
-	Rect(m_menu_buttons_pos.x + m_position.x+495+35+16-32*4/2, m_position.y-32*3, 32*4, 32*3).draw(Color(100, 100, 100));
+	const int buttonStep = UIConfig::RatePopupButtonStep;
+	const int panelWidth = buttonStep * 4;
+	const int panelHeight = 32 * 3;
+	const int rateCenterX = m_position.x + static_cast<int>(m_button[U"rate"].getHitbox().center().x);
+	const int left = Clamp(rateCenterX - panelWidth / 2, 0, Scene::Width() - panelWidth);
+	const int top = m_position.y - panelHeight;
+	m_popup_rect = Rect(left, top, panelWidth, panelHeight);
+	m_popup_rect.draw(Color(100, 100, 100));
 	
-	m_rate_button[RateID::LandPrice].put(PositionStruct{m_menu_buttons_pos.x + m_position.x+495+35+16-32*4/2+7, m_position.y-32*3+5});
-	m_rate_button[RateID::CrimeRate].put(PositionStruct{m_menu_buttons_pos.x + m_position.x+495+35+16-32*4/2+7+32, m_position.y-32*3+5});
-	m_rate_button[RateID::EducationRate].put(PositionStruct{m_menu_buttons_pos.x + m_position.x+495+35+16-32*4/2+7+32*2, m_position.y-32*3+5});
-	m_rate_button[RateID::HappinessRate].put(PositionStruct{m_menu_buttons_pos.x + m_position.x+495+35+16-32*4/2+7+32*3, m_position.y-32*3+5});
+	m_rate_button[RateID::LandPrice].put(PositionStruct{left + 7, top + 5});
+	m_rate_button[RateID::CrimeRate].put(PositionStruct{left + 7 + buttonStep, top + 5});
+	m_rate_button[RateID::EducationRate].put(PositionStruct{left + 7 + buttonStep * 2, top + 5});
+	m_rate_button[RateID::HappinessRate].put(PositionStruct{left + 7 + buttonStep * 3, top + 5});
 	
 	if (m_rate_button[RateID::LandPrice].push()) {
 		if (m_show_rate_id != RateID::LandPrice) {

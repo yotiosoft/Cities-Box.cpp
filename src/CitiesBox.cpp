@@ -32,9 +32,9 @@ void CitiesBox() {
 	bgm.searchSoundFiles("./sound/BGM");
 	
 	// フォントの宣言
-	Font font16(16, U"{}/NotoSansCJKjp/NotoSansCJKjp-Bold.otf"_fmt(specific::getFontsDir()));
-	Font font12(12, U"{}/NotoSansCJKjp/NotoSansCJKjp-Regular.otf"_fmt(specific::getFontsDir()));
-	Font font8(8, U"{}/NotoSansCJKjp/NotoSansCJKjp-Regular.otf"_fmt(specific::getFontsDir()));
+	Font font16(UIConfig::FontLarge, U"{}/NotoSansCJKjp/NotoSansCJKjp-Bold.otf"_fmt(specific::getFontsDir()));
+	Font font12(UIConfig::FontMedium, U"{}/NotoSansCJKjp/NotoSansCJKjp-Regular.otf"_fmt(specific::getFontsDir()));
+	Font font8(UIConfig::FontSmall, U"{}/NotoSansCJKjp/NotoSansCJKjp-Regular.otf"_fmt(specific::getFontsDir()));
 	
 	// タイトルメニュー画面
 	String mapFilePath;
@@ -66,7 +66,7 @@ void CitiesBox() {
 	
 	// 描画処理
 	RenderTexture bufferTexture(Scene::Width(), Scene::Height(), Color(30, 30, 30));
-	bool updateMap = true, firstLoop = true, window_size_changed;
+	bool updateMap = true, firstLoop = true;
 	
 	// サブウィンドウ
 	//SubWindow subWindow(U"Test Window", &font16, Size(400, 200), Color(Palette::White));
@@ -74,8 +74,7 @@ void CitiesBox() {
 	
 	// メニュー
 	Menu menu;
-	menu.set(PositionStruct{0, Scene::Height()-50}, Size(Scene::Width(), 50), &map, &font8, &font12, &font16);
-    const int default_menu_size = Scene::Width();
+	menu.set(PositionStruct{0, Scene::Height()-UIConfig::MenuBarHeight}, Size(Scene::Width(), UIConfig::MenuBarHeight), &map, &bgm, &font8, &font12, &font16);
 	
 	// 選択されたアドオン
 	CBAddon* selectedAddon;
@@ -98,7 +97,7 @@ void CitiesBox() {
 	TimeStruct time = simulation.time;
 	
 	// Details Barの設定
-	DetailsBar detailsBar(PositionStruct{Scene::Size().x-450, 10}, &font16);
+	DetailsBar detailsBar(PositionStruct{Scene::Size().x-UIConfig::DetailsBarWidth, 10}, &font16);
 	
 	// BGMの再生（ランダム）
 	bgm.playBGM();
@@ -112,8 +111,6 @@ void CitiesBox() {
 	bool changed_cursor_style = true;
 	
 	while (System::Update()) {
-		window_size_changed = false;
-
 		// ウィンドウサイズが変更されたら再描画
 		if (before_window_size != Scene::Size()) {
 			Size new_size = Scene::Size();
@@ -122,31 +119,34 @@ void CitiesBox() {
 			bufferTexture = RenderTexture(new_size.x, new_size.y, Color(30, 30, 30));
 
 			// メニューを再設置
-			menu.set(PositionStruct{ 0, new_size.y - 50 }, Size(default_menu_size, 50), &map, &font8, &font12, &font16);
+			menu.set(PositionStruct{ 0, new_size.y - UIConfig::MenuBarHeight }, Size(new_size.x, UIConfig::MenuBarHeight), &map, &bgm, &font8, &font12, &font16);
 
 			// Details Barの位置を変更
-			detailsBar.setPos(PositionStruct{ new_size.x - 450, 10 });
+			detailsBar.setPos(PositionStruct{ new_size.x - UIConfig::DetailsBarWidth, 10 });
 
 			before_window_size = new_size;
 			updateMap = true;
-			window_size_changed = true;
 		}
 
 		// カメラの操作
-		if (!editingBuildingName && KeyLeft.pressed()) {
-			camera.position.x -= 20;
+		Point touchPan{0, 0};
+#if SIV3D_PLATFORM(WEB)
+		touchPan = specific::mapEdgeTouchDirection(menu.mapAreaBottom(), menu.activePopupRect());
+#endif
+		if (!editingBuildingName && (KeyLeft.pressed() || touchPan.x < 0)) {
+			camera.position.x -= 20 * Max(1, -touchPan.x);
 			updateMap = true;
 		}
-		if (!editingBuildingName && KeyRight.pressed()) {
-			camera.position.x += 20;
+		if (!editingBuildingName && (KeyRight.pressed() || touchPan.x > 0)) {
+			camera.position.x += 20 * Max(1, touchPan.x);
 			updateMap = true;
 		}
-		if (!editingBuildingName && KeyUp.pressed()) {
-			camera.position.y -= 10;
+		if (!editingBuildingName && (KeyUp.pressed() || touchPan.y < 0)) {
+			camera.position.y -= 10 * Max(1, -touchPan.y);
 			updateMap = true;
 		}
-		if (!editingBuildingName && KeyDown.pressed()) {
-			camera.position.y += 10;
+		if (!editingBuildingName && (KeyDown.pressed() || touchPan.y > 0)) {
+			camera.position.y += 10 * Max(1, touchPan.y);
 			updateMap = true;
 		}
 		
@@ -168,7 +168,7 @@ void CitiesBox() {
 			
 			// マップの描画
 			ScopedRenderTarget2D target(bufferTexture);
-			map.draw(camera, cursor, window_size_changed);
+			map.draw(camera, cursor);
 			
 			if (firstLoop) {
 				firstLoop = false;
@@ -192,20 +192,23 @@ void CitiesBox() {
 		// 日付が変わる時、需要度も更新する
 		simulation = map.updateWorld(1);
 		time = simulation.time;
-		menu.update(simulation);
+		menu.update(simulation, camera.zoom);
 		
 		// Details Barの表示
 		detailsBar.printWeather();
 		detailsBar.printTemperature(simulation.temperature);
-		detailsBar.printTime(time);
 		detailsBar.printPopulation(simulation.population);
 		detailsBar.printMoney(simulation.money);
+		detailsBar.printTime(time);
 		
 		// メニュー及びアドオン選択メニューの表示
 		// アドオンが選択されたら、選択されたアドオンのポインタを返す
-		selectedAddon = menu.draw(updateMap, simulation);
+		selectedAddon = menu.draw(updateMap, simulation, camera.zoom);
 		menu.addonMenu();
-		if (MouseL.down() && selectedAddon == nullptr && cursor.position.y < Scene::Height() - 50) {
+		if (menu.bgmMenu()) {
+			updateMap = true;
+		}
+		if (MouseL.down() && selectedAddon == nullptr && !menu.isPointerOverPopup() && cursor.position.y < Scene::Height() - UIConfig::MenuBarHeight) {
 			const Rect panel(static_cast<int>(overviewPosition.x), static_cast<int>(overviewPosition.y), overviewWidth, overviewHeight);
 			if (!showBuildingOverview || !panel.mouseOver()) {
 				showBuildingOverview = map.getBuildingOverview(cursor.coordinate, buildingOverview);
@@ -219,7 +222,8 @@ void CitiesBox() {
 		//font16(U"{:04d}"_fmt(time.year)+U"/"+U"{:02d}"_fmt(time.month)+U"/"+U"{:02d}"_fmt(time.date)+U" "+U"{:02d}"_fmt(time.hour)+U":"+U"{:02d}"_fmt(time.minutes)).draw(230, Scene::Height()-25-3);
 		
 		// マップ上でクリックされたらアドオンを設置
-		if (selectedAddon != nullptr && MouseL.pressed() && cursor.position.y <= Scene::Height()-60-80) {
+		if (selectedAddon != nullptr && MouseL.pressed() && !menu.isPointerOverPopup()
+			&& cursor.position.y <= Scene::Height()-UIConfig::MenuBarHeight-80) {
 			// 除去モードなら除去
 			if (selectedAddon->isInCategories(CategoryID::Tile)) {
 				map.breaking(cursor.coordinate, false, true, true);
@@ -246,7 +250,9 @@ void CitiesBox() {
 
 		if (showBuildingOverview) {
 			const PositionStruct tilePosition = map.coordinateToPosition(overviewCoordinate, camera);
-			const Vec2 anchor{ tilePosition.x + CHIP_SIZE / 2.0, tilePosition.y + CHIP_SIZE / 4.0 };
+			const Vec2 tileCenter{ tilePosition.x + CHIP_SIZE / 2.0, tilePosition.y + CHIP_SIZE / 4.0 };
+			const Vec2 viewportCenter = Scene::CenterF() - Vec2{0, UIConfig::MenuBarHeight / 2.0};
+			const Vec2 anchor = viewportCenter + (tileCenter - viewportCenter) * camera.zoom;
 			overviewPosition = Vec2{
 				Clamp(anchor.x - overviewWidth / 2, 8.0, static_cast<double>(Max(8, Scene::Width() - overviewWidth - 8))),
 				Clamp(anchor.y >= overviewHeight + 112 ? anchor.y - overviewHeight - 42 : anchor.y + 42,

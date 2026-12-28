@@ -41,6 +41,7 @@ public:
 	const String& getLastLoadError() const { return m_last_load_error; }
 	const String& getLastSaveError() const { return m_last_save_error; }
 	const String& getLastBuildError() const { return m_last_build_error; }
+	const String& getMapFilePath() const { return m_map_file_path; }
 	
 	// カテゴリに当てはまるアドオンの一覧を返す
 	Array<CBAddon*> getFitAddons(Array<CategoryID::Type> selectedCategories);
@@ -52,7 +53,7 @@ public:
 	void loadingScreen();
 	
 	// マップの描画
-	void draw(CameraStruct camera, CursorStruct& cursor, bool window_size_changed);
+	void draw(CameraStruct camera, CursorStruct& cursor);
 	
 	// Addon構造体の取得
 	Array<CBAddon> getAddon(CoordinateStruct coordinate);
@@ -83,7 +84,8 @@ public:
 	void setShowRate(RateID::Type effect_id);
 	
 	// マップ保存
-	bool save();
+	bool save(bool exportToBrowser = true);
+	bool saveAs(String saveMapFilePath);
 	
 	// メモリ解放
 	void freeMapAndAddons();
@@ -110,7 +112,7 @@ private:
     CategoryID::Type m_get_connectable_CategoryID_explicitly(CBAddon* addon);
     
     // 描画範囲を取得
-    pair<CoordinateStruct, CoordinateStruct> m_get_draw_area(CameraStruct camera, bool window_size_changed);
+    pair<CoordinateStruct, CoordinateStruct> m_get_draw_area(CameraStruct camera);
     
     // アドオンを設置
     bool m_build_connectable_type(CursorStruct cursor, CursorStruct before_cursor, CBAddon* selectedAddon, bool needToBreak);
@@ -166,9 +168,6 @@ private:
 	map<int, Object*> m_objects;
     map<String, Object*> m_common_objects;
 	int m_max_object_id = 0;
-	
-	CameraStruct m_camera_before;
-	pair<CoordinateStruct, CoordinateStruct> m_range;
 	
 	String m_map_file_path;
 	String m_last_load_error;

@@ -69,8 +69,8 @@ typedef struct RelativeCoordinateStruct {
 
 // カメラの情報
 typedef struct CameraStruct {
-	PositionStruct position;
-	CoordinateStruct center;
+	PositionStruct position{};
+	double zoom = 1.0;
 } CameraStruct;
 
 // RGB値

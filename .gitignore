@@ -7,6 +7,8 @@ lib
 *.res
 *.entitlements
 *.html
+!Web/site/**/*.html
+!Web/templates/**/*.html
 *.obj
 *.log
 *.tlog
@@ -21,6 +23,10 @@ Windows/Cities-Box.cpp/Intermediate
 Windows/Cities-Box.cpp/Cities-Box.cpp/Intermediate/
 /Windows_old
 /skills/cities-box-project-context/
+
+# Web version
+*.wasm
+*.data
 
 # Xcode
 #
@@ -74,3 +80,12 @@ src/citiesbox-rs/target/
 Windows/Cities-Box.cpp/Cities-Box.cpp/App/data/maps/*
 
 Windows/Cities-Box.cpp/Cities-Box.cpp/App/log.txt
+
+# Linux out-of-source CMake/Cargo build
+/Linux/build/
+
+# Legacy in-source CMake artifacts
+/Linux/CMakeCache.txt
+/Linux/CMakeFiles/
+/Linux/cmake_install.cmake
+/Linux/Cities-Box_Lin

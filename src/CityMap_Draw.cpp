@@ -7,12 +7,29 @@
 
 #include "CityMap.hpp"
 
-void CityMap::draw(CameraStruct camera, CursorStruct& cursor, bool window_size_changed) {
+namespace {
+	Vec2 mapViewportCenter() {
+		return Scene::CenterF() - Vec2{0, UIConfig::MenuBarHeight / 2.0};
+	}
+
+	Vec2 unzoomedMapPoint(Vec2 position, double zoom) {
+		const Vec2 center = mapViewportCenter();
+		return center + (position - center) / zoom;
+	}
+}
+
+void CityMap::draw(CameraStruct camera, CursorStruct& cursor) {
 	const TimeStruct cityTime = getSimulationSnapshot().time;
+	const auto [first, end] = m_get_draw_area(camera);
+	const Vec2 topLeft = unzoomedMapPoint(Vec2{0, 0}, camera.zoom);
+	const Vec2 bottomRight = unzoomedMapPoint(Vec2{Scene::Size()}, camera.zoom);
+	const Transformer2D zoom(Mat3x2::Scale(camera.zoom, Float2{mapViewportCenter()}));
+	// 透明な隣接ピクセルとの補間によるタイル境界のにじみを防ぐ。
+	const ScopedRenderStates2D sampler(SamplerState::ClampNearest);
 
 	// マップを描画
-	for (short int y = m_get_draw_area(camera, window_size_changed).first.y; y < m_get_draw_area(camera, window_size_changed).second.y; y++) {
-		for (short int x = m_get_draw_area(camera, window_size_changed).first.x; x < m_get_draw_area(camera, window_size_changed).second.x; x++) {
+	for (int y = first.y; y < end.y; y++) {
+		for (int x = first.x; x < end.x; x++) {
 			PositionStruct drawPos = coordinateToPosition(CoordinateStruct{ x, y }, camera);
 
 			// 削除されたオブジェクトをタイルから除去(Tileにて)
@@ -22,7 +39,8 @@ void CityMap::draw(CameraStruct camera, CursorStruct& cursor, bool window_size_c
 			}
 
 			// 一マス分描画
-			if (drawPos.x >= -CHIP_SIZE && drawPos.y >= -CHIP_SIZE / 2 && drawPos.x <= Scene::Width() && drawPos.y <= Scene::Height() + CHIP_SIZE * 2) {
+			if (drawPos.x >= topLeft.x - CHIP_SIZE && drawPos.y >= topLeft.y - CHIP_SIZE / 2
+				&& drawPos.x <= bottomRight.x && drawPos.y <= bottomRight.y + CHIP_SIZE * 2) {
 				m_tiles[y][x].draw(m_show_rate, drawPos, cityTime);
 			}
 
@@ -44,27 +62,21 @@ void CityMap::draw(CameraStruct camera, CursorStruct& cursor, bool window_size_c
 }
 
 PositionStruct CityMap::coordinateToPosition(CoordinateStruct coordinate, CameraStruct camera) {
-	// カメラの座標がデフォルト値（64*mapsize.width/2-Scene::Width()/2, 0）のときの描画位置を算出
-	CameraStruct defaultCamera;
-	defaultCamera.position = PositionStruct{ 0, 0 };
-	defaultCamera.center = { 0, 0 };
-
-	// 基準点となるx:0, y:0のマスの表示位置を算出する
-	PositionStruct tile0x0Position = PositionStruct{ defaultCamera.position.x - camera.position.x,
-		defaultCamera.position.y - camera.position.y };
-
-	PositionStruct tilePosition = PositionStruct{ tile0x0Position.x + coordinate.x * 32 - coordinate.y * 32, tile0x0Position.y + coordinate.y * 16 + coordinate.x * 16 };
-
-	return tilePosition;
+	// ズーム変換前の描画位置
+	return PositionStruct{
+		(coordinate.x - coordinate.y) * (CHIP_SIZE / 2) - camera.position.x,
+		(coordinate.y + coordinate.x) * (CHIP_SIZE / 4) - camera.position.y
+	};
 }
 
 CoordinateStruct CityMap::positionToCoordinate(PositionStruct position, CameraStruct camera) {
-	int tempMX = position.x + camera.position.x - CHIP_SIZE / 2;
-	int tempMY = position.y + camera.position.y;
+	const Vec2 unzoomed = unzoomedMapPoint(Vec2{position.x, position.y}, camera.zoom);
+	const double tempMX = unzoomed.x + camera.position.x - CHIP_SIZE / 2;
+	const double tempMY = unzoomed.y + camera.position.y;
 
 	CoordinateStruct ret;
-	ret.x = (tempMY + tempMX / 2) / (CHIP_SIZE / 2);
-	ret.y = (-tempMX + tempMY * 2) / CHIP_SIZE;
+	ret.x = static_cast<int>(std::floor((tempMY * 2 + tempMX) / CHIP_SIZE));
+	ret.y = static_cast<int>(std::floor((tempMY * 2 - tempMX) / CHIP_SIZE));
 
 	if (ret.x < 0) {
 		ret.x = 0;
@@ -83,55 +95,18 @@ CoordinateStruct CityMap::positionToCoordinate(PositionStruct position, CameraSt
 	return ret;
 }
 
-pair<CoordinateStruct, CoordinateStruct> CityMap::m_get_draw_area(CameraStruct camera, bool window_size_changed) {
-	// カメラの座標が変わっていなければrangeを返す
-	if (!window_size_changed && camera.position.x == m_camera_before.position.x && camera.position.y == m_camera_before.position.y) {
-		return m_range;
-	}
-	m_camera_before = camera;
-
+pair<CoordinateStruct, CoordinateStruct> CityMap::m_get_draw_area(CameraStruct camera) {
 	// 描画できる範囲
-	int rangeOneDirection = (sqrt(powf(Scene::Width(), 2) + powf(Scene::Height(), 2)) / sqrt(powf(CHIP_SIZE / 2, 2) + powf(CHIP_SIZE / 4, 2)));
+	const double tileDiagonal = std::hypot(CHIP_SIZE / 2, CHIP_SIZE / 4);
+	const int range = static_cast<int>(std::ceil(Vec2{Scene::Size()}.length() / (tileDiagonal * camera.zoom)));
 
 	// 画面中央の座標
-	CoordinateStruct centerCoordinate = positionToCoordinate(PositionStruct{ Scene::Width() / 2, Scene::Height() / 2 }, camera);
-
-	pair<CoordinateStruct, CoordinateStruct> ret;
-	// 左上の座標
-	ret.first = CoordinateStruct{ centerCoordinate.x - rangeOneDirection, centerCoordinate.y - rangeOneDirection };
-
-	if (ret.first.x < 0) {
-		ret.first.x = 0;
-	}
-	if (ret.first.y < 0) {
-		ret.first.y = 0;
-	}
-	if (ret.first.x >= m_map_size.x) {
-		ret.first.x = m_map_size.x - 1;
-	}
-	if (ret.first.y >= m_map_size.y) {
-		ret.first.y = m_map_size.y - 1;
-	}
-
-	// 右下の座標
-	ret.second = CoordinateStruct{ centerCoordinate.x + rangeOneDirection, centerCoordinate.y + rangeOneDirection };
-
-	if (ret.second.x < 0) {
-		ret.second.x = 0;
-	}
-	if (ret.second.y < 0) {
-		ret.second.y = 0;
-	}
-	if (ret.second.x >= m_map_size.x) {
-		ret.second.x = m_map_size.x - 1;
-	}
-	if (ret.second.y >= m_map_size.y) {
-		ret.second.y = m_map_size.y - 1;
-	}
-
-	m_range = ret;
-
-	return ret;
+	const Point center = Scene::Center();
+	const CoordinateStruct tile = positionToCoordinate(PositionStruct{center.x, center.y}, camera);
+	return {
+		{Max(0, tile.x - range), Max(0, tile.y - range)},
+		{Min(m_map_size.x, tile.x + range + 1), Min(m_map_size.y, tile.y + range + 1)}
+	};
 }
 
 void CityMap::setShowRate(RateID::Type rate_id) {

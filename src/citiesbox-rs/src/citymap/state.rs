@@ -2,16 +2,19 @@ use super::*;
 
 impl RustCityMap {
     pub(super) fn set_new_city_metadata(&mut self, city_name: String, addon_set_name: String) {
+        self.tiles.clear();
         self.city_name = city_name;
         self.addon_set_name = addon_set_name;
     }
 
     pub(super) fn bulk_set_tiles(&mut self, data: &[ffi::RawTileData], width: i32, height: i32) {
+        let old_tiles = std::mem::take(&mut self.tiles);
         self.map_size = [width, height];
         // データを流し込む（統計やレート等は別途Setterを呼ぶか、一旦クリア）
         self.tiles = data
             .iter()
-            .map(|d| RustTile {
+            .enumerate()
+            .map(|(i, d)| RustTile {
                 residents: d.residents,
                 workers_commercial: d.workers_commercial,
                 workers_office: d.workers_office,
@@ -19,7 +22,10 @@ impl RustCityMap {
                 workers_farm: d.workers_farm,
                 workers_public: d.workers_public,
                 students: d.students,
-                reservation: d.reservation,
+                reservation: old_tiles
+                    .get(i / width as usize)
+                    .and_then(|row| row.get(i % width as usize))
+                    .map_or(ffi::ZoneKind::None.repr, |tile| tile.reservation),
                 ..Default::default()
             })
             .collect::<Vec<_>>() // 一旦フラットなリストとして作り
@@ -59,7 +65,6 @@ impl RustCityMap {
         y: i32,
         residents: i32,
         students: i32,
-        reservation: i32,
         orig_name: String,
     ) {
         if let Some(tile) = self
@@ -69,7 +74,6 @@ impl RustCityMap {
         {
             tile.residents = residents;
             tile.students = students;
-            tile.reservation = reservation;
             tile.original_name = orig_name;
         }
     }

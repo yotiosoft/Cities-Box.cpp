@@ -60,26 +60,62 @@ rust::citymap::BuildDecision CityMap::m_plan_build(CoordinateStruct coordinate, 
 	}
 	for (int y = Max(0, coordinate.y - radius); y <= Min(m_map_size.y - 1, coordinate.y + radius); ++y) {
 		for (int x = Max(0, coordinate.x - radius); x <= Min(m_map_size.x - 1, coordinate.x + radius); ++x) {
-			rust::citymap::BuildTile tile;
-			tile.x = x;
-			tile.y = y;
-			tile.has_road = false;
-			tile.has_structure = false;
-			tile.has_connectable = false;
-			tile.has_nonconnectable_structure = false;
-			for (const auto& entry : m_tiles[y][x].getObjectStructs()) {
-				if (!entry.object_p || entry.object_p->isDeleted() || !entry.object_p->getAddonP()) continue;
-				auto* existing = entry.object_p->getAddonP();
-				tile.has_road |= existing->isInCategories(CategoryID::Road);
-				tile.has_connectable |= existing->isInCategories(CategoryID::Connectable);
-				tile.has_structure |= !existing->isInCategories(CategoryID::Tile);
-				tile.has_nonconnectable_structure |= !existing->isInCategories(CategoryID::Tile)
-					&& !existing->isInCategories(CategoryID::Connectable);
-			}
-			request.tiles.push_back(tile);
+			request.tiles.push_back(m_build_tile(x, y));
 		}
 	}
 	return rust::citymap::plan_build(std::move(request));
+}
+
+rust::citymap::BuildTile CityMap::m_build_tile(int x, int y) {
+	rust::citymap::BuildTile tile{};
+	tile.x = x;
+	tile.y = y;
+	for (const auto& entry : m_tiles[y][x].getObjectStructs()) {
+		if (!entry.object_p || entry.object_p->isDeleted() || !entry.object_p->getAddonP()) continue;
+		auto* addon = entry.object_p->getAddonP();
+		const bool connectable = addon->isInCategories(CategoryID::Connectable);
+		const bool structure = connectable || !addon->isInCategories(CategoryID::Tile);
+		tile.has_road |= addon->isInCategories(CategoryID::Road);
+		tile.has_connectable |= connectable;
+		tile.has_structure |= structure;
+		tile.has_nonconnectable_structure |= structure && !connectable;
+	}
+	return tile;
+}
+
+bool CityMap::setZone(CoordinateStruct coordinate, rust::citymap::ZoneKind zone) {
+	const auto [x, y] = coordinate;
+	if (x < 0 || y < 0 || x >= m_map_size.x || y >= m_map_size.y) return false;
+	return m_rust_core->set_zone(m_build_tile(x, y), zone);
+}
+
+rust::citymap::ZoningInputs CityMap::m_zoning_inputs() {
+	rust::citymap::ZoningInputs input;
+	input.last_object_id = m_max_object_id;
+	input.tiles.reserve(m_map_size.x * m_map_size.y);
+	for (int y = 0; y < m_map_size.y; ++y) {
+		for (int x = 0; x < m_map_size.x; ++x) {
+			input.tiles.push_back(m_build_tile(x, y));
+		}
+	}
+
+	for (const auto& [id, addon] : m_addons) {
+		rust::citymap::ZoneAddon state;
+		state.addon_id = id.toUTF8();
+		for (const auto category : addon->getCategories()) {
+			state.categories.push_back(static_cast<int>(category));
+		}
+		const auto addOption = [&](DirectionID::Type direction) {
+			if (addon->isCorrectCondition(TypeID::Normal, direction)) {
+				const auto size = addon->getUseTiles(TypeID::Normal, direction);
+				state.options.push_back({static_cast<int>(direction), size.x, size.y, true});
+			}
+		};
+		for (const auto& [direction, offset] : AroundTiles) addOption(direction);
+		addOption(DirectionID::None);
+		input.addons.push_back(std::move(state));
+	}
+	return input;
 }
 
 bool CityMap::m_build_building(CursorStruct cursor, CursorStruct before_cursor, CBAddon* selectedAddon, bool needToBreak) {
@@ -105,9 +141,6 @@ bool CityMap::m_build_building(CursorStruct cursor, CursorStruct before_cursor, 
 			origin_coordinate.y -= useTiles.y - 1;
 		}
 
-		// オブジェクトの生成
-		m_objects[objectID] = new NormalObject(objectID, selectedAddon, U"", type, direction, origin_coordinate);
-
 		// 建設するタイル上の既存のオブジェクトを削除
 		for (int y = origin_coordinate.y; y < origin_coordinate.y + useTiles.y; y++) {
 			for (int x = origin_coordinate.x; x < origin_coordinate.x + useTiles.x; x++) {
@@ -115,21 +148,7 @@ bool CityMap::m_build_building(CursorStruct cursor, CursorStruct before_cursor, 
 			}
 		}
 
-		// 各タイルにオブジェクトを追加
-		for (int y = origin_coordinate.y; y < origin_coordinate.y + useTiles.y; y++) {
-			for (int x = origin_coordinate.x; x < origin_coordinate.x + useTiles.x; x++) {
-				// RelativeCoordinateStructを作成
-				RelativeCoordinateStruct relative_coordinate;
-				relative_coordinate.origin = origin_coordinate;
-				relative_coordinate.relative.y = y - origin_coordinate.y;
-				relative_coordinate.relative.x = x - origin_coordinate.x;
-
-				m_tiles[y][x].addObject(m_objects[objectID], relative_coordinate);
-			}
-		}
-
-		// 効果を反映
-		m_set_rate(m_objects[objectID], origin_coordinate, false);
+		m_place_building(objectID, selectedAddon, type, direction, origin_coordinate, useTiles);
 
 		// 旧版と同じく、建設に成功したときだけ資金を減らす
 		m_rust_core->charge_construction_cost();
@@ -137,6 +156,18 @@ bool CityMap::m_build_building(CursorStruct cursor, CursorStruct before_cursor, 
 	}
 
 	return false;
+}
+
+void CityMap::m_place_building(int objectID, CBAddon* addon, TypeID::Type type, DirectionID::Type direction,
+	CoordinateStruct origin, CoordinateStruct size) {
+	auto* object = new NormalObject(objectID, addon, U"", type, direction, origin);
+	m_objects[objectID] = object;
+	for (int dy = 0; dy < size.y; ++dy) {
+		for (int dx = 0; dx < size.x; ++dx) {
+			m_tiles[origin.y + dy][origin.x + dx].addObject(object, RelativeCoordinateStruct{{dx, dy}, origin});
+		}
+	}
+	m_set_rate(object, origin, false);
 }
 
 void CityMap::m_set_rate(Object* arg_object, CoordinateStruct arg_origin_coordinate, bool will_be_deleted) {

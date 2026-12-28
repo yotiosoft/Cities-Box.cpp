@@ -199,7 +199,6 @@ mod tests {
                 workers_farm: 0,
                 workers_public: 0,
                 students: 0,
-                reservation: 0,
             }],
             1,
             1,

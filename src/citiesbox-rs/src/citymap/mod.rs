@@ -13,6 +13,7 @@ mod network;
 mod rates;
 mod save;
 mod state;
+mod zoning;
 
 use crate::simulation::SimulationState;
 use models::*;
@@ -31,7 +32,6 @@ pub(crate) mod ffi {
         workers_farm: i32,
         workers_public: i32,
         students: i32,
-        reservation: i32,
     }
 
     #[derive(Debug)]
@@ -230,6 +230,7 @@ pub(crate) mod ffi {
         residential_tiles: Vec<ResidentialTileState>,
         work_place_tiles: Vec<WorkPlaceTileState>,
         school_tiles: Vec<SchoolTileState>,
+        zone_buildings: Vec<ZoneBuilding>,
     }
 
     struct LoadedObjectData {
@@ -334,8 +335,47 @@ pub(crate) mod ffi {
         error_message: String,
     }
 
+    // Codes 0–5 are reserved for the original RCOIFP save format.
+    #[repr(i32)]
+    enum ZoneKind {
+        None = -1,
+        LowResidential = 0,
+        LowCommercial = 1,
+        Office = 2,
+        Industrial = 3,
+        Farm = 4,
+        HighResidential = 6,
+        HighCommercial = 7,
+    }
+
+    struct ZoneAddon {
+        addon_id: String,
+        categories: Vec<i32>,
+        options: Vec<BuildOption>,
+    }
+
+    #[derive(Default)]
+    struct ZoningInputs {
+        last_object_id: i32,
+        tiles: Vec<BuildTile>,
+        addons: Vec<ZoneAddon>,
+    }
+
+    struct ZoneBuilding {
+        object_id: i32,
+        addon_id: String,
+        direction: i32,
+        x: i32,
+        y: i32,
+        width: i32,
+        height: i32,
+    }
+
     extern "Rust" {
         type RustCityMap;
+        fn zone_at(&self, x: i32, y: i32) -> ZoneKind;
+        fn set_zone(&mut self, tile: BuildTile, zone: ZoneKind) -> bool;
+        fn will_run_zoning(&self, minutes_delta: i32) -> bool;
 
         fn new_city_map() -> Box<RustCityMap>;
         fn plan_build(request: BuildRequest) -> BuildDecision;
@@ -389,7 +429,6 @@ pub(crate) mod ffi {
             y: i32,
             residents: i32,
             students: i32,
-            reservation: i32,
             orig_name: String,
         );
         fn add_tile_object_ref(
@@ -432,6 +471,7 @@ pub(crate) mod ffi {
             demand_tiles: Vec<DemandTileState>,
             special_demand: SpecialDemandState,
             simulation_objects: Vec<SimulationObjectState>,
+            zoning: ZoningInputs,
         ) -> SimulationUpdate;
 
         // 基本情報の同期用
@@ -738,7 +778,7 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let path = windows_map_path(&format!(
+        let path = sample_map_path(&format!(
             "citiesbox-connectable-roundtrip-{}-{unique}.cbj",
             std::process::id()
         ));
@@ -886,6 +926,7 @@ mod tests {
             Vec::new(),
             no_special_demand(),
             Vec::new(),
+            ffi::ZoningInputs::default(),
         );
 
         assert_eq!(
@@ -910,7 +951,7 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let path = windows_map_path(&format!(
+        let path = sample_map_path(&format!(
             "citiesbox-finance-roundtrip-{}-{unique}.cbj",
             std::process::id()
         ));
@@ -990,6 +1031,7 @@ mod tests {
             Vec::new(),
             no_special_demand(),
             simulation_objects,
+            ffi::ZoningInputs::default(),
         );
 
         assert_eq!(update.snapshot.money, 99_000);
@@ -1047,15 +1089,15 @@ mod tests {
         assert!(error.contains("保存先のフォルダが存在するか確認してください。"));
     }
 
-    fn windows_map_path(file_name: &str) -> PathBuf {
+    pub(super) fn sample_map_path(file_name: &str) -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../Windows/Cities-Box.cpp/Cities-Box.cpp/App/data/maps")
+            .join("../../Mac/Cities-Box/App/Cities-Box.app/Contents/Resources/assets/data/maps")
             .join(file_name)
     }
 
     fn assert_batch_load(file_name: &str) {
         let mut city = new_city_map();
-        let path = windows_map_path(file_name);
+        let path = sample_map_path(file_name);
         let result = city.load_city_map(path.to_string_lossy().into_owned());
         assert!(result.success, "{}", result.error_message);
         assert_eq!((result.city.map_width, result.city.map_height), (100, 100));
@@ -1077,7 +1119,7 @@ mod tests {
 
     #[test]
     fn loads_original_r142_map_into_rust_state() {
-        assert_batch_load("backup.cbj");
+        assert_batch_load("Sample_City_220520.cbd.cbj");
     }
 
     #[test]
@@ -1089,7 +1131,7 @@ mod tests {
     fn failed_batch_load_returns_only_an_error() {
         let mut city = new_city_map();
         let result = city.load_city_map(
-            windows_map_path("missing.cbj")
+            sample_map_path("missing.cbj")
                 .to_string_lossy()
                 .into_owned(),
         );
@@ -1106,18 +1148,18 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let first_path = windows_map_path(&format!(
+        let first_path = sample_map_path(&format!(
             "citiesbox-state-roundtrip-{}-{unique}-first.cbj",
             std::process::id()
         ));
-        let second_path = windows_map_path(&format!(
+        let second_path = sample_map_path(&format!(
             "citiesbox-state-roundtrip-{}-{unique}-second.cbj",
             std::process::id()
         ));
 
         let mut source = new_city_map();
         let source_load = source.load_city_map(
-            windows_map_path("Sample_City.cbd.cbj")
+            sample_map_path("Sample_City.cbd.cbj")
                 .to_string_lossy()
                 .into_owned(),
         );
@@ -1163,6 +1205,7 @@ mod tests {
             Vec::new(),
             no_special_demand(),
             Vec::new(),
+            ffi::ZoningInputs::default(),
         );
         assert!(updated.save_to_file(second_path.to_string_lossy().into_owned()));
 

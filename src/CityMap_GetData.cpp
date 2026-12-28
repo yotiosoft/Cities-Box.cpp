@@ -8,6 +8,12 @@
 #include "CityMap.hpp"
 
 namespace {
+	static_assert(CategoryID::Connectable == 1);
+	static_assert(CategoryID::ObjectType == 16);
+	static_assert(CategoryID::HighDensity == 17);
+	static_assert(CategoryID::LowDensity == 18);
+	static_assert(CategoryID::PutType == 36);
+	static_assert(CategoryID::Tile == 37);
 	static_assert(CategoryID::Residential == 19);
 	static_assert(CategoryID::Commecial == 20);
 	static_assert(CategoryID::Office == 21);
@@ -23,7 +29,7 @@ SimulationSnapshot CityMap::setFinanceSettings(BudgetSettings budget, TaxSetting
 	return m_rust_core->set_finance_settings(budget, tax);
 }
 
-SimulationSnapshot CityMap::updateWorld(int minutesDelta) {
+SimulationSnapshot CityMap::updateWorld(int minutesDelta, bool& mapChanged) {
 	rust::Vec<rust::citymap::ResidentialTileState> residentialTiles;
 	rust::Vec<rust::citymap::WorkPlaceTileState> workPlaceTiles;
 	rust::Vec<rust::citymap::SchoolTileState> schoolTiles;
@@ -142,7 +148,8 @@ SimulationSnapshot CityMap::updateWorld(int minutesDelta) {
 		std::move(schoolTiles),
 		std::move(demandTiles),
 		rust::citymap::SpecialDemandState{},
-		std::move(simulationObjects)
+		std::move(simulationObjects),
+		m_rust_core->will_run_zoning(minutesDelta) ? m_zoning_inputs() : rust::citymap::ZoningInputs{}
 	);
 	for (const auto& state : update.residential_tiles) {
 		if (state.x < 0 || state.y < 0 || state.x >= m_map_size.x || state.y >= m_map_size.y) {
@@ -239,6 +246,15 @@ SimulationSnapshot CityMap::updateWorld(int minutesDelta) {
 		if (state.x >= 0 && state.y >= 0 && state.x < m_map_size.x && state.y < m_map_size.y) {
 			m_tiles[state.y][state.x].students = state.students;
 		}
+	}
+
+	for (const auto& building : update.zone_buildings) {
+		const auto id = Unicode::FromUTF8(std::string(building.addon_id.data(), building.addon_id.size()));
+		m_place_building(building.object_id, m_addons.at(id), TypeID::Normal,
+			static_cast<DirectionID::Type>(building.direction), {building.x, building.y},
+			{building.width, building.height});
+		m_max_object_id = building.object_id;
+		mapChanged = true;
 	}
 
 	return update.snapshot;

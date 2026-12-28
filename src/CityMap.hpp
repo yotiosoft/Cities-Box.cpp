@@ -77,7 +77,7 @@ public:
     void breakUnconnectedRoads();
     
     // 座標から描画位置、描画位置から座標を取得
-    CoordinateStruct positionToCoordinate(PositionStruct position, CameraStruct camera);
+    CoordinateStruct positionToCoordinate(PositionStruct position, CameraStruct camera, bool clampToMap = true);
     PositionStruct coordinateToPosition(CoordinateStruct coordinate, CameraStruct camera);
 	
 	// レート表示モード
@@ -91,7 +91,9 @@ public:
 	void freeMapAndAddons();
 	
 	// Rust側の都市状態を更新し、表示に必要な値を一括で取得する
-	SimulationSnapshot updateWorld(int minutesDelta);
+	SimulationSnapshot updateWorld(int minutesDelta, bool& mapChanged);
+	bool setZone(CoordinateStruct coordinate, rust::citymap::ZoneKind zone);
+	static Color zoneColor(rust::citymap::ZoneKind zone);
 	SimulationSnapshot getSimulationSnapshot() {
 		return m_rust_core->simulation_snapshot();
 	}
@@ -120,6 +122,11 @@ private:
     bool m_build_building(CursorStruct cursor, CursorStruct before_cursor, CBAddon* selectedAddon, bool needToBreak);
     rust::citymap::BuildDecision m_plan_build(CoordinateStruct coordinate, CBAddon* addon, bool connectable, TypeID::Type type, DirectionID::Type direction, bool crossable = false);
     
+    rust::citymap::BuildTile m_build_tile(int x, int y);
+    rust::citymap::ZoningInputs m_zoning_inputs();
+    void m_place_building(int objectID, CBAddon* addon, TypeID::Type type, DirectionID::Type direction,
+        CoordinateStruct origin, CoordinateStruct size);
+
     // 道路を接続
     void m_connect_objects(CoordinateStruct from, CoordinateStruct to, int object_id);
     void m_register_connectable_object(Object* object, bool under_construction);

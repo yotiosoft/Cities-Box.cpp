@@ -38,6 +38,7 @@ namespace MenuMode {
 		Budget = 16,
 		Setting = 17,
 		Save = 18,
+		Zoning = 19,
 	};
 }
 
@@ -57,8 +58,9 @@ public:
 	bool budgetMenu(SimulationSnapshot& simulation);
 	bool bgmMenu();
 	bool isPointerOverPopup() const;
-#if SIV3D_PLATFORM(WEB)
 	int mapAreaBottom() const;
+	Optional<rust::citymap::ZoneKind> selectedZone() const;
+#if SIV3D_PLATFORM(WEB)
 	Rect activePopupRect() const;
 #endif
 	
@@ -96,6 +98,10 @@ private:
 	bool m_show_bgm_menu;
 	int m_bgm_scroll;
 	Rect m_popup_rect;
+	Rect m_zone_button_rect;
+	Rect zoningPanel() const;
+	void zoningMenu();
+	Optional<rust::citymap::ZoneKind> m_selected_zone;
 	RateID::Type m_show_rate_id;
 	
 };

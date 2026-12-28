@@ -82,6 +82,8 @@ void CitiesBox() {
 	// 前回左クリックしたときのマップ上の座標
 	CoordinateStruct beforeMousePressedCoordinate = {-1, -1};
 	bool pressing = false;
+	bool paintingZone = false;
+	Optional<CoordinateStruct> lastZoneTile;
 	bool buildErrorShown = false;
 	CityMap::BuildingOverview buildingOverview;
 	bool showBuildingOverview = false;
@@ -190,7 +192,7 @@ void CitiesBox() {
 		
 		// 時間を進ませる
 		// 日付が変わる時、需要度も更新する
-		simulation = map.updateWorld(1);
+		simulation = map.updateWorld(1, updateMap);
 		time = simulation.time;
 		menu.update(simulation, camera.zoom);
 		
@@ -208,7 +210,8 @@ void CitiesBox() {
 		if (menu.bgmMenu()) {
 			updateMap = true;
 		}
-		if (MouseL.down() && selectedAddon == nullptr && !menu.isPointerOverPopup() && cursor.position.y < Scene::Height() - UIConfig::MenuBarHeight) {
+		const auto zone = menu.selectedZone();
+		if (MouseL.down() && selectedAddon == nullptr && !zone && !menu.isPointerOverPopup() && cursor.position.y < Scene::Height() - UIConfig::MenuBarHeight) {
 			const Rect panel(static_cast<int>(overviewPosition.x), static_cast<int>(overviewPosition.y), overviewWidth, overviewHeight);
 			if (!showBuildingOverview || !panel.mouseOver()) {
 				showBuildingOverview = map.getBuildingOverview(cursor.coordinate, buildingOverview);
@@ -221,6 +224,40 @@ void CitiesBox() {
 		
 		//font16(U"{:04d}"_fmt(time.year)+U"/"+U"{:02d}"_fmt(time.month)+U"/"+U"{:02d}"_fmt(time.date)+U" "+U"{:02d}"_fmt(time.hour)+U":"+U"{:02d}"_fmt(time.minutes)).draw(230, Scene::Height()-25-3);
 		
+		const bool overZoneMap = !menu.isPointerOverPopup() && cursor.position.y < menu.mapAreaBottom();
+		if (MouseL.down()) {
+			paintingZone = zone.has_value() && overZoneMap;
+			lastZoneTile.reset();
+		}
+		if (paintingZone && zone && MouseL.pressed() && overZoneMap) {
+			const auto tile = map.positionToCoordinate(cursor.position, camera, false);
+			const Size size = map.getMapSize();
+			if (tile.x >= 0 && tile.y >= 0 && tile.x < size.x && tile.y < size.y) {
+				if (!lastZoneTile) {
+					updateMap |= map.setZone(tile, *zone);
+				}
+				else {
+					const int dx = tile.x - lastZoneTile->x;
+					const int dy = tile.y - lastZoneTile->y;
+					const int steps = Max(std::abs(dx), std::abs(dy));
+					for (int i = 1; i <= steps; ++i) {
+						const double ratio = static_cast<double>(i) / steps;
+						updateMap |= map.setZone({
+							lastZoneTile->x + static_cast<int>(std::lround(dx * ratio)),
+							lastZoneTile->y + static_cast<int>(std::lround(dy * ratio))
+						}, *zone);
+					}
+				}
+				lastZoneTile = tile;
+			}
+			else {
+				lastZoneTile.reset();
+			}
+		}
+		else {
+			lastZoneTile.reset();
+		}
+
 		// マップ上でクリックされたらアドオンを設置
 		if (selectedAddon != nullptr && MouseL.pressed() && !menu.isPointerOverPopup()
 			&& cursor.position.y <= Scene::Height()-UIConfig::MenuBarHeight-80) {

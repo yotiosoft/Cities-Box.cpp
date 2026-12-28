@@ -241,7 +241,6 @@ void Tile::clearAll() {
 	residents = 0;
 	workers = {0, 0, 0, 0, 0};
 	students = 0;
-	reservation = RCOIFP::None;
 }
 
 Color Tile::m_get_rate_color(int rate, bool upper, int standard) {

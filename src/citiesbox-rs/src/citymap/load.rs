@@ -229,13 +229,13 @@ fn normalized_assignment_array(value: Option<&Value>, kind_key: &str) -> Value {
 fn normalized_reservation(value: Option<&Value>) -> i32 {
     value
         .and_then(Value::as_i64)
-        .map(|number| number as i32)
+        .and_then(|number| i32::try_from(number).ok())
         .or_else(|| {
             value
                 .and_then(Value::as_str)
                 .and_then(|text| text.parse().ok())
         })
-        .unwrap_or(0)
+        .unwrap_or(ffi::ZoneKind::None.repr)
 }
 
 fn normalized_bool(value: Option<&Value>, default: bool) -> bool {

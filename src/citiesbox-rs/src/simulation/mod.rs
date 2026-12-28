@@ -11,7 +11,7 @@ mod time;
 mod test_support;
 
 use crate::citymap::{RustCityMap, ffi};
-use random::RandomSimulationSource;
+use random::{RandomSimulationSource, SimulationRandomSource};
 pub(crate) use state::SimulationState;
 pub(crate) use state::normalize_budget;
 pub(crate) use state::normalize_tax;
@@ -51,8 +51,10 @@ impl RustCityMap {
         demand_tiles: Vec<ffi::DemandTileState>,
         special_demand: ffi::SpecialDemandState,
         simulation_objects: Vec<ffi::SimulationObjectState>,
+        zoning: ffi::ZoningInputs,
     ) -> ffi::SimulationUpdate {
         let mut random = RandomSimulationSource::new();
+        let zoning_rounds = self.zoning_rounds(minutes_delta);
         self.simulation.update_world_with_demand_inputs(
             minutes_delta,
             &mut residential_tiles,
@@ -63,11 +65,14 @@ impl RustCityMap {
             &simulation_objects,
             &mut random,
         );
+        let zone_buildings =
+            self.grow_zones(zoning_rounds, zoning, |upper| random.random_below(upper));
         ffi::SimulationUpdate {
             snapshot: self.simulation.snapshot(),
             residential_tiles,
             work_place_tiles,
             school_tiles,
+            zone_buildings,
         }
     }
 }

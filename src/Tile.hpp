@@ -86,7 +86,6 @@ public:
 	Array<WorkPlaceStruct> workPlaces;
 	Array<SchoolStruct> schools;
 	
-	RCOIFP::Type reservation;
 	
 	Array<CBAddon*> addons;
 	

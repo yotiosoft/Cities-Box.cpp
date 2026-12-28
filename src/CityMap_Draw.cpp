@@ -18,6 +18,20 @@ namespace {
 	}
 }
 
+Color CityMap::zoneColor(rust::citymap::ZoneKind zone) {
+	using rust::citymap::ZoneKind;
+	switch (zone) {
+	case ZoneKind::LowResidential: return Color(135, 225, 110);
+	case ZoneKind::HighResidential: return Color(28, 143, 56);
+	case ZoneKind::LowCommercial: return Color(114, 181, 255);
+	case ZoneKind::HighCommercial: return Color(32, 86, 211);
+	case ZoneKind::Office: return Color(160, 108, 235);
+	case ZoneKind::Industrial: return Color(251, 197, 49);
+	case ZoneKind::Farm: return Color(237, 124, 66);
+	default: return Color(145, 152, 154);
+	}
+}
+
 void CityMap::draw(CameraStruct camera, CursorStruct& cursor) {
 	const TimeStruct cityTime = getSimulationSnapshot().time;
 	const auto [first, end] = m_get_draw_area(camera);
@@ -42,6 +56,17 @@ void CityMap::draw(CameraStruct camera, CursorStruct& cursor) {
 			if (drawPos.x >= topLeft.x - CHIP_SIZE && drawPos.y >= topLeft.y - CHIP_SIZE / 2
 				&& drawPos.x <= bottomRight.x && drawPos.y <= bottomRight.y + CHIP_SIZE * 2) {
 				m_tiles[y][x].draw(m_show_rate, drawPos, cityTime);
+				const auto zone = m_rust_core->zone_at(x, y);
+				if (zone != rust::citymap::ZoneKind::None && !m_build_tile(x, y).has_structure) {
+					const double left = drawPos.x;
+					const double top = drawPos.y;
+					const double half = CHIP_SIZE / 2.0;
+					const double quarter = CHIP_SIZE / 4.0;
+					const auto color = zoneColor(zone);
+					Quad{Vec2{left + half, top}, Vec2{left + CHIP_SIZE, top + quarter},
+						Vec2{left + half, top + half}, Vec2{left, top + quarter}}
+						.draw(Color(color.r, color.g, color.b, 160)).drawFrame(1, color);
+				}
 			}
 
 			// カーソルの描画
@@ -69,7 +94,7 @@ PositionStruct CityMap::coordinateToPosition(CoordinateStruct coordinate, Camera
 	};
 }
 
-CoordinateStruct CityMap::positionToCoordinate(PositionStruct position, CameraStruct camera) {
+CoordinateStruct CityMap::positionToCoordinate(PositionStruct position, CameraStruct camera, bool clampToMap) {
 	const Vec2 unzoomed = unzoomedMapPoint(Vec2{position.x, position.y}, camera.zoom);
 	const double tempMX = unzoomed.x + camera.position.x - CHIP_SIZE / 2;
 	const double tempMY = unzoomed.y + camera.position.y;
@@ -77,6 +102,8 @@ CoordinateStruct CityMap::positionToCoordinate(PositionStruct position, CameraSt
 	CoordinateStruct ret;
 	ret.x = static_cast<int>(std::floor((tempMY * 2 + tempMX) / CHIP_SIZE));
 	ret.y = static_cast<int>(std::floor((tempMY * 2 - tempMX) / CHIP_SIZE));
+
+	if (!clampToMap) return ret;
 
 	if (ret.x < 0) {
 		ret.x = 0;

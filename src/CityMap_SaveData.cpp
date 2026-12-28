@@ -58,8 +58,7 @@ bool CityMap::save([[maybe_unused]] bool exportToBrowser) {
                 t.workers.industrial,
                 t.workers.farm,
                 t.workers.publicFacility,
-                t.students,
-                t.reservation
+                t.students
             });
         }
     }
@@ -93,7 +92,7 @@ bool CityMap::save([[maybe_unused]] bool exportToBrowser) {
             auto& t = m_tiles[y][x];
             
             // 地名の同期
-            m_rust_core->set_tile_basic(x, y, t.residents, t.students, t.reservation, t.getOriginalName().toUTF8());
+            m_rust_core->set_tile_basic(x, y, t.residents, t.students, t.getOriginalName().toUTF8());
 
             // 統計の同期
             rust::Vec<int32_t> rustAges;

@@ -162,7 +162,6 @@ bool CityMap::m_load_CBJ(String loadMapFilePath) {
 			tile.workers.farm = loaded.workers_farm;
 			tile.workers.publicFacility = loaded.workers_public;
 			tile.students = loaded.students;
-			tile.reservation = UnitaryTools::getRCOIFP(loaded.reservation);
 			tile.setOriginalName(fromRustString(loaded.original_name));
 
 			for (const int age : loaded.ages) {

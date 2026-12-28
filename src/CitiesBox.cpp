@@ -92,7 +92,6 @@ void CitiesBox() {
 	constexpr int overviewHeight = 200;
 	Vec2 overviewPosition{ 10, 65 };
 	CoordinateStruct overviewCoordinate{ -1, -1 };
-	Vec2 overviewTileOffset{ 32, 16 };
 	
 	// Rust側の都市状態（表示用スナップショット）
 	SimulationSnapshot simulation = map.getSimulationSnapshot();
@@ -134,19 +133,19 @@ void CitiesBox() {
 		}
 
 		// カメラの操作
-		if (KeyLeft.pressed()) {
+		if (!editingBuildingName && KeyLeft.pressed()) {
 			camera.position.x -= 20;
 			updateMap = true;
 		}
-		if (KeyRight.pressed()) {
+		if (!editingBuildingName && KeyRight.pressed()) {
 			camera.position.x += 20;
 			updateMap = true;
 		}
-		if (KeyUp.pressed()) {
+		if (!editingBuildingName && KeyUp.pressed()) {
 			camera.position.y -= 10;
 			updateMap = true;
 		}
-		if (KeyDown.pressed()) {
+		if (!editingBuildingName && KeyDown.pressed()) {
 			camera.position.y += 10;
 			updateMap = true;
 		}
@@ -213,7 +212,6 @@ void CitiesBox() {
 				editingBuildingName = false;
 				if (showBuildingOverview) {
 					overviewCoordinate = cursor.coordinate;
-					overviewTileOffset = Vec2{ cursor.position.x - cursor.position_per_tiles.x, cursor.position.y - cursor.position_per_tiles.y };
 				}
 			}
 		}
@@ -248,7 +246,7 @@ void CitiesBox() {
 
 		if (showBuildingOverview) {
 			const PositionStruct tilePosition = map.coordinateToPosition(overviewCoordinate, camera);
-			const Vec2 anchor{ tilePosition.x + overviewTileOffset.x, tilePosition.y + overviewTileOffset.y };
+			const Vec2 anchor{ tilePosition.x + CHIP_SIZE / 2.0, tilePosition.y + CHIP_SIZE / 4.0 };
 			overviewPosition = Vec2{
 				Clamp(anchor.x - overviewWidth / 2, 8.0, static_cast<double>(Max(8, Scene::Width() - overviewWidth - 8))),
 				Clamp(anchor.y >= overviewHeight + 112 ? anchor.y - overviewHeight - 42 : anchor.y + 42,
@@ -268,9 +266,29 @@ void CitiesBox() {
 			Rect(x, y, overviewWidth, overviewHeight).draw(Color(26, 35, 44, 245));
 			Rect(x, y, overviewWidth, 3).draw(Color(71, 184, 184));
 			font12(buildingOverview.name).draw(x + 10, y + 11, Palette::White);
-			if (SimpleGUI::Button(U"×", Vec2(x + overviewWidth - 36, y + 7), 28)) {
+			const Rect closeButton(x + overviewWidth - 36, y + 7, 28, 28);
+			const Rect editButton(closeButton.x - 34, closeButton.y, closeButton.w, closeButton.h);
+			auto drawIconButton = [](const Rect& button) {
+				button.rounded(4).draw(button.mouseOver() ? Color(213, 232, 244) : Palette::White);
+			};
+			drawIconButton(closeButton);
+			const Vec2 closeCenter = closeButton.center();
+			const Color iconColor(26, 35, 44);
+			Line(closeCenter + Vec2{-5, -5}, closeCenter + Vec2{5, 5}).draw(2, iconColor);
+			Line(closeCenter + Vec2{-5, 5}, closeCenter + Vec2{5, -5}).draw(2, iconColor);
+			if (closeButton.leftClicked()) {
 				showBuildingOverview = false;
 				editingBuildingName = false;
+			}
+			else if (!editingBuildingName) {
+				drawIconButton(editButton);
+				const Vec2 center = editButton.center();
+				Line(center + Vec2{-3, 3}, center + Vec2{5, -5}).draw(5, iconColor);
+				Triangle(center + Vec2{-7, 7}, center + Vec2{-5, 1}, center + Vec2{-1, 5}).draw(iconColor);
+				if (editButton.leftClicked()) {
+					buildingNameInput.text = buildingOverview.name;
+					editingBuildingName = true;
+				}
 			}
 			font12(U"種類: {}"_fmt(buildingOverview.type)).draw(x + 10, y + 40, Palette::White);
 			font12(U"人口: {} 人"_fmt(buildingOverview.population)).draw(x + 10, y + 60, Palette::White);
@@ -290,10 +308,6 @@ void CitiesBox() {
 					buildingOverview.name = buildingNameInput.text;
 					editingBuildingName = false;
 				}
-			}
-			else if (SimpleGUI::Button(U"建物名を編集", Vec2(x + 10, y + 156), overviewWidth - 20)) {
-				buildingNameInput.text = buildingOverview.name;
-				editingBuildingName = true;
 			}
 		}
 		

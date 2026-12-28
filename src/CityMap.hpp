@@ -24,7 +24,8 @@ public:
 		int objectID = -1;
 		String name;
 		String type;
-		int population = 0;
+		String headcountLabel;
+		int headcount = 0;
 		map<RateID::Type, EffectStruct> effects;
 	};
 	bool getBuildingOverview(CoordinateStruct coordinate, BuildingOverview& overview);

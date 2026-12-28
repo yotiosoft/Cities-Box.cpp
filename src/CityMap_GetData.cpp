@@ -263,7 +263,36 @@ bool CityMap::getBuildingOverview(CoordinateStruct coordinate, BuildingOverview&
 		overview.objectID = object->getObjectID();
 		overview.name = object->getOriginalName().isEmpty() ? addon->getName(NameMode::Japanese) : object->getOriginalName();
 		overview.type = addon->getName(NameMode::Japanese);
-		overview.population = addon->isInCategories(CategoryID::Residential) ? tile.residents : 0;
+		overview.headcountLabel.clear();
+		overview.headcount = 0;
+		const auto setHeadcount = [&](const String& label, int count) {
+			overview.headcountLabel = label;
+			overview.headcount = count;
+		};
+		if (addon->isInCategories(CategoryID::Residential)) {
+			setHeadcount(U"人口", tile.residents);
+		}
+		else if (addon->isInCategories(CategoryID::ElementarySchool)
+			|| addon->isInCategories(CategoryID::JuniorHighSchool)
+			|| addon->isInCategories(CategoryID::HighSchool)
+			|| addon->isInCategories(CategoryID::University)) {
+			setHeadcount(U"在籍者数", tile.students);
+		}
+		else if (addon->isInCategories(CategoryID::Commecial)) {
+			setHeadcount(U"労働者数", tile.workers.commercial);
+		}
+		else if (addon->isInCategories(CategoryID::Office)) {
+			setHeadcount(U"労働者数", tile.workers.office);
+		}
+		else if (addon->isInCategories(CategoryID::Industrial)) {
+			setHeadcount(U"労働者数", tile.workers.industrial);
+		}
+		else if (addon->isInCategories(CategoryID::Farm)) {
+			setHeadcount(U"労働者数", tile.workers.farm);
+		}
+		else if (addon->isInCategories(CategoryID::Public)) {
+			setHeadcount(U"労働者数", tile.workers.publicFacility);
+		}
 		overview.effects = addon->getEffects();
 		return true;
 	}

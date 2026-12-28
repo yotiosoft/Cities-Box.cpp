@@ -291,7 +291,9 @@ void CitiesBox() {
 				}
 			}
 			font12(U"種類: {}"_fmt(buildingOverview.type)).draw(x + 10, y + 40, Palette::White);
-			font12(U"人口: {} 人"_fmt(buildingOverview.population)).draw(x + 10, y + 60, Palette::White);
+			if (!buildingOverview.headcountLabel.isEmpty()) {
+				font12(U"{}: {} 人"_fmt(buildingOverview.headcountLabel, buildingOverview.headcount)).draw(x + 10, y + 60, Palette::White);
+			}
 			const auto& effects = buildingOverview.effects;
 			auto effectText = [&](RateID::Type rate, const String& label, int row) {
 				const auto it = effects.find(rate);

@@ -12,7 +12,7 @@
 Array<FileStruct> specific::getAllFilesName(string folderPath, string extension) {
 	Array<FileStruct> retStr;
 	const char* targetDirlog = folderPath.c_str();
-	const char* targetFileExtension = ("."+extension).c_str();
+	const string targetFileExtension = "." + extension;
 	DIR* dp = opendir(targetDirlog);
 	if (dp == NULL) {
 		return retStr;
@@ -39,7 +39,7 @@ Array<FileStruct> specific::getAllFilesName(string folderPath, string extension)
 				newFS.file_path = folderPath+"/"+fileName;
 				
 				newFS.folder_path = folderPath;
-				newFS.folder_name = splitUTF8(folderPath, "/").back();
+				newFS.folder_name = UnitaryTools::splitUTF8(folderPath, "/").back();
 				newFS.file_name = fileName;
 				
 				retStr.push_back(newFS);

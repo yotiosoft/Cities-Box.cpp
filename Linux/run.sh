@@ -1,1 +1,4 @@
-./Cities-Box_Lin
+#!/bin/sh
+set -eu
+cd "$(dirname -- "$0")"
+exec ./Cities-Box_Lin "$@"

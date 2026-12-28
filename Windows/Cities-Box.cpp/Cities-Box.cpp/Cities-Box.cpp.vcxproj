@@ -45,6 +45,7 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <LinkIncremental>true</LinkIncremental>
+    <CitiesBoxRustProfile>debug</CitiesBoxRustProfile>
     <OutDir>$(SolutionDir)Intermediate\$(ProjectName)\Debug\</OutDir>
     <IntDir>$(SolutionDir)Intermediate\$(ProjectName)\Debug\Intermediate\</IntDir>
     <TargetName>$(ProjectName)(debug)</TargetName>
@@ -54,12 +55,37 @@
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <LinkIncremental>false</LinkIncremental>
+    <CitiesBoxRustProfile>release</CitiesBoxRustProfile>
     <OutDir>$(SolutionDir)Intermediate\$(ProjectName)\Release\</OutDir>
     <IntDir>$(SolutionDir)Intermediate\$(ProjectName)\Release\Intermediate\</IntDir>
     <LocalDebuggerWorkingDirectory>$(ProjectDir)App</LocalDebuggerWorkingDirectory>
     <IncludePath>.\;..\..\..\src;$(SIV3D_0_6_16)\include;$(SIV3D_0_6_16)\include\ThirdParty;$(IncludePath)</IncludePath>
     <LibraryPath>$(SIV3D_0_6_16)\lib\Windows;$(LibraryPath)</LibraryPath>
   </PropertyGroup>
+  <PropertyGroup>
+    <CitiesBoxRustCrateDir>$(ProjectDir)..\..\..\src\citiesbox-rs</CitiesBoxRustCrateDir>
+    <CitiesBoxRustTarget>x86_64-pc-windows-msvc</CitiesBoxRustTarget>
+    <CitiesBoxRustTargetDir>$(IntDir)citiesbox-rs</CitiesBoxRustTargetDir>
+    <CitiesBoxRustLibrary>$(CitiesBoxRustTargetDir)\$(CitiesBoxRustTarget)\$(CitiesBoxRustProfile)\citiesbox_rs.lib</CitiesBoxRustLibrary>
+    <CustomBuildAfterTargets>ClCompile</CustomBuildAfterTargets>
+    <CustomBuildBeforeTargets>Link</CustomBuildBeforeTargets>
+  </PropertyGroup>
+  <ItemGroup>
+    <CitiesBoxRustSource Include="$(CitiesBoxRustCrateDir)\src\**\*.rs" />
+    <CustomBuild Include="$(CitiesBoxRustCrateDir)\Cargo.toml">
+      <Message>Building citiesbox-rs ($(Configuration))</Message>
+      <AdditionalInputs>@(CitiesBoxRustSource);$(CitiesBoxRustCrateDir)\Cargo.lock;$(CitiesBoxRustCrateDir)\.cargo\config.toml;$(MSBuildProjectFullPath)</AdditionalInputs>
+      <Outputs>$(CitiesBoxRustLibrary)</Outputs>
+      <LinkObjects>false</LinkObjects>
+      <Command Condition="'$(Configuration)'=='Debug'">cd /d "$(CitiesBoxRustCrateDir)" || exit /b 1
+set "RUSTFLAGS=-C target-feature=+crt-static"
+set "CXXFLAGS=/MTd /D_DEBUG /Od /D_ITERATOR_DEBUG_LEVEL=2"
+set "CFLAGS=/MTd /D_DEBUG /Od /D_ITERATOR_DEBUG_LEVEL=2"
+cargo build --locked --target $(CitiesBoxRustTarget) --target-dir "$(CitiesBoxRustTargetDir)"</Command>
+      <Command Condition="'$(Configuration)'=='Release'">cd /d "$(CitiesBoxRustCrateDir)" || exit /b 1
+cargo build --locked --release --target $(CitiesBoxRustTarget) --target-dir "$(CitiesBoxRustTargetDir)"</Command>
+    </CustomBuild>
+  </ItemGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <ClCompile>
       <WarningLevel>Level4</WarningLevel>
@@ -80,21 +106,12 @@
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <SubSystem>Windows</SubSystem>
       <DelayLoadDLLs>advapi32.dll;crypt32.dll;dwmapi.dll;gdi32.dll;imm32.dll;ole32.dll;oleaut32.dll;opengl32.dll;shell32.dll;shlwapi.dll;user32.dll;winmm.dll;ws2_32.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
-      <AdditionalLibraryDirectories>$(ProjectDir)citiesbox-rs\x86_64-pc-windows-msvc\debug;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>citiesbox_rs.lib;ntdll.lib;userenv.lib;ws2_32.lib;bcrypt.lib;advapi32.lib;$(CoreLibraryDependencies);%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>$(CitiesBoxRustLibrary);ntdll.lib;userenv.lib;ws2_32.lib;bcrypt.lib;advapi32.lib;$(CoreLibraryDependencies);%(AdditionalDependencies)</AdditionalDependencies>
       <IgnoreSpecificDefaultLibraries>libcpmt.lib;libcmt.lib;%(IgnoreSpecificDefaultLibraries)</IgnoreSpecificDefaultLibraries>
     </Link>
     <PostBuildEvent>
       <Command>xcopy /I /D /Y "$(OutDir)$(TargetFileName)" "$(ProjectDir)App"</Command>
     </PostBuildEvent>
-    <PreBuildEvent>
-      <Command>cd /d "$(ProjectDir)..\..\..\src\citiesbox-rs"
-set "RUSTFLAGS=-C target-feature=+crt-static"
-set "CXXFLAGS=/MTd /D_DEBUG /Od /D_ITERATOR_DEBUG_LEVEL=2"
-set "CFLAGS=/MTd /D_DEBUG /Od /D_ITERATOR_DEBUG_LEVEL=2"
-cargo build --target x86_64-pc-windows-msvc --target-dir "$(ProjectDir)citiesbox-rs"</Command>
-      <Message>Building citiesbox-rs (Debug)</Message>
-    </PreBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <ClCompile>
@@ -120,18 +137,12 @@ cargo build --target x86_64-pc-windows-msvc --target-dir "$(ProjectDir)citiesbox
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <SubSystem>Windows</SubSystem>
       <DelayLoadDLLs>advapi32.dll;crypt32.dll;dwmapi.dll;gdi32.dll;imm32.dll;ole32.dll;oleaut32.dll;opengl32.dll;shell32.dll;shlwapi.dll;user32.dll;winmm.dll;ws2_32.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
-      <AdditionalLibraryDirectories>$(ProjectDir)citiesbox-rs\x86_64-pc-windows-msvc\release;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>citiesbox_rs.lib;ntdll.lib;userenv.lib;ws2_32.lib;bcrypt.lib;advapi32.lib;$(CoreLibraryDependencies);%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>$(CitiesBoxRustLibrary);ntdll.lib;userenv.lib;ws2_32.lib;bcrypt.lib;advapi32.lib;$(CoreLibraryDependencies);%(AdditionalDependencies)</AdditionalDependencies>
       <IgnoreSpecificDefaultLibraries>libcpmt.lib;libcmt.lib;%(IgnoreSpecificDefaultLibraries)</IgnoreSpecificDefaultLibraries>
     </Link>
     <PostBuildEvent>
       <Command>xcopy /I /D /Y "$(OutDir)$(TargetFileName)" "$(ProjectDir)App"</Command>
     </PostBuildEvent>
-    <PreBuildEvent>
-      <Command>cd /d "$(ProjectDir)..\..\..\src\citiesbox-rs"
-cargo build --release --target x86_64-pc-windows-msvc --target-dir "$(ProjectDir)citiesbox-rs"</Command>
-      <Message>Building citiesbox-rs (Release)</Message>
-    </PreBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="..\..\..\src\AbstractSetting.cpp" />

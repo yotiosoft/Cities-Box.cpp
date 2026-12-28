@@ -32,7 +32,7 @@
 2. Xcode プロジェクトが参照するパスに OpenSiv3D 0.6.16 のヘッダーとライブラリを配置します。リポジトリのルートにある `include` と `lib/macOS` が参照先です。
 3. Xcode で `Mac/Cities-Box/Cities-Box.xcodeproj` を開き、`Cities-Box` スキームと使用する Mac を選んでビルドします。ビルドフェーズで Rust ライブラリと CXX ブリッジファイルが生成されます。
 
-Xcode プロジェクトにはソースへの絶対パス（`/Users/ytani/git/CitiesBox.cpp/src/citiesbox-rs`）と `x86_64-apple-darwin` 向け Rust ライブラリへの参照が含まれています。ビルド前に、チェックアウト先と使用するアーキテクチャに合わせてプロジェクトの参照先を修正してください。Apple Silicon では特に注意が必要です。
+Xcode は対象アーキテクチャ向けの Rust ライブラリをビルドしてリンクします。ユニバーサルビルドでは、両方の Rust ターゲットと両アーキテクチャに対応した OpenSiv3D ライブラリを用意してください。
 
 ### Linux
 

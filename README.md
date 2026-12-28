@@ -41,7 +41,7 @@ https://github.com/yotiosoft/Cities-Box
 2. Provide the OpenSiv3D 0.6.16 headers and libraries at the paths referenced by the Xcode project (`include` and `lib/macOS` at the repository root).
 3. Open `Mac/Cities-Box/Cities-Box.xcodeproj` in Xcode, select the `Cities-Box` scheme and your Mac as the destination, then build. Its build phase compiles the Rust library and generates the CXX bridge files.
 
-The Xcode project currently contains an absolute source path (`/Users/ytani/git/CitiesBox.cpp/src/citiesbox-rs`) and links the `x86_64-apple-darwin` Rust library. Update these project references for your checkout and architecture before building, especially on Apple Silicon.
+Xcode builds and links the Rust library for the selected architecture. For a universal build, install both Rust targets and provide OpenSiv3D libraries for both architectures.
 
 ### Linux
 

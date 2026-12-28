@@ -83,6 +83,14 @@ void CitiesBox() {
 	CoordinateStruct beforeMousePressedCoordinate = {-1, -1};
 	bool pressing = false;
 	bool buildErrorShown = false;
+	CityMap::BuildingOverview buildingOverview;
+	bool showBuildingOverview = false;
+	bool editingBuildingName = false;
+	TextEditState buildingNameInput;
+	constexpr int overviewWidth = 280;
+	constexpr int overviewHeight = 200;
+	Vec2 overviewPosition{ 10, 65 };
+	CoordinateStruct overviewCoordinate{ -1, -1 };
 	
 	// Rust側の都市状態（表示用スナップショット）
 	SimulationSnapshot simulation = map.getSimulationSnapshot();
@@ -125,19 +133,19 @@ void CitiesBox() {
 #if SIV3D_PLATFORM(WEB)
 		touchPan = specific::mapEdgeTouchDirection(menu.mapAreaBottom(), menu.activePopupRect());
 #endif
-		if (KeyLeft.pressed() || touchPan.x < 0) {
+		if (!editingBuildingName && (KeyLeft.pressed() || touchPan.x < 0)) {
 			camera.position.x -= 20 * Max(1, -touchPan.x);
 			updateMap = true;
 		}
-		if (KeyRight.pressed() || touchPan.x > 0) {
+		if (!editingBuildingName && (KeyRight.pressed() || touchPan.x > 0)) {
 			camera.position.x += 20 * Max(1, touchPan.x);
 			updateMap = true;
 		}
-		if (KeyUp.pressed() || touchPan.y < 0) {
+		if (!editingBuildingName && (KeyUp.pressed() || touchPan.y < 0)) {
 			camera.position.y -= 10 * Max(1, -touchPan.y);
 			updateMap = true;
 		}
-		if (KeyDown.pressed() || touchPan.y > 0) {
+		if (!editingBuildingName && (KeyDown.pressed() || touchPan.y > 0)) {
 			camera.position.y += 10 * Max(1, touchPan.y);
 			updateMap = true;
 		}
@@ -200,6 +208,16 @@ void CitiesBox() {
 		if (menu.bgmMenu()) {
 			updateMap = true;
 		}
+		if (MouseL.down() && selectedAddon == nullptr && !menu.isPointerOverPopup() && cursor.position.y < Scene::Height() - UIConfig::MenuBarHeight) {
+			const Rect panel(static_cast<int>(overviewPosition.x), static_cast<int>(overviewPosition.y), overviewWidth, overviewHeight);
+			if (!showBuildingOverview || !panel.mouseOver()) {
+				showBuildingOverview = map.getBuildingOverview(cursor.coordinate, buildingOverview);
+				editingBuildingName = false;
+				if (showBuildingOverview) {
+					overviewCoordinate = cursor.coordinate;
+				}
+			}
+		}
 		
 		//font16(U"{:04d}"_fmt(time.year)+U"/"+U"{:02d}"_fmt(time.month)+U"/"+U"{:02d}"_fmt(time.date)+U" "+U"{:02d}"_fmt(time.hour)+U":"+U"{:02d}"_fmt(time.minutes)).draw(230, Scene::Height()-25-3);
 		
@@ -227,6 +245,96 @@ void CitiesBox() {
 				beforeMousePressedCoordinate = {-1, -1};
 				pressing = false;
 				buildErrorShown = false;
+			}
+		}
+
+		if (showBuildingOverview) {
+			const PositionStruct tilePosition = map.coordinateToPosition(overviewCoordinate, camera);
+			const Vec2 tileCenter{ tilePosition.x + CHIP_SIZE / 2.0, tilePosition.y + CHIP_SIZE / 4.0 };
+			const Vec2 viewportCenter = Scene::CenterF() - Vec2{0, UIConfig::MenuBarHeight / 2.0};
+			const Vec2 anchor = viewportCenter + (tileCenter - viewportCenter) * camera.zoom;
+			overviewPosition = Vec2{
+				Clamp(anchor.x - overviewWidth / 2, 8.0, static_cast<double>(Max(8, Scene::Width() - overviewWidth - 8))),
+				Clamp(anchor.y >= overviewHeight + 112 ? anchor.y - overviewHeight - 42 : anchor.y + 42,
+					65.0, static_cast<double>(Max(65, Scene::Height() - overviewHeight - 60)))
+			};
+			const int x = static_cast<int>(overviewPosition.x);
+			const int y = static_cast<int>(overviewPosition.y);
+			const Vec2 lineStart{
+				Clamp(anchor.x, static_cast<double>(x + 10), static_cast<double>(x + overviewWidth - 10)),
+				anchor.y >= y + overviewHeight / 2 ? static_cast<double>(y + overviewHeight) : static_cast<double>(y)
+			};
+			Line(lineStart, anchor).draw(5, Color(15, 28, 35));
+			Line(lineStart, anchor).draw(2, Color(109, 229, 222));
+			Circle(anchor, 8).draw(Color(15, 28, 35));
+			Circle(anchor, 6).draw(Palette::White);
+			Circle(anchor, 3).draw(Color(71, 184, 184));
+			Rect(x, y, overviewWidth, overviewHeight).draw(Color(26, 35, 44, 245));
+			Rect(x, y, overviewWidth, 3).draw(Color(71, 184, 184));
+			font12(buildingOverview.name).draw(x + 10, y + 11, Palette::White);
+			const Rect closeButton(x + overviewWidth - 36, y + 7, 28, 28);
+			const Rect editButton(closeButton.x - 34, closeButton.y, closeButton.w, closeButton.h);
+			auto drawIconButton = [](const Rect& button) {
+				button.rounded(4).draw(button.mouseOver() ? Color(213, 232, 244) : Palette::White);
+			};
+			drawIconButton(closeButton);
+			const Vec2 closeCenter = closeButton.center();
+			const Color iconColor(26, 35, 44);
+			Line(closeCenter + Vec2{-5, -5}, closeCenter + Vec2{5, 5}).draw(2, iconColor);
+			Line(closeCenter + Vec2{-5, 5}, closeCenter + Vec2{5, -5}).draw(2, iconColor);
+			if (closeButton.leftClicked()) {
+				showBuildingOverview = false;
+				editingBuildingName = false;
+			}
+			else if (!editingBuildingName) {
+				drawIconButton(editButton);
+				const Vec2 center = editButton.center();
+				Line(center + Vec2{-3, 3}, center + Vec2{5, -5}).draw(5, iconColor);
+				Triangle(center + Vec2{-7, 7}, center + Vec2{-5, 1}, center + Vec2{-1, 5}).draw(iconColor);
+				if (editButton.leftClicked()) {
+					buildingNameInput.text = buildingOverview.name;
+					buildingNameInput.cursorPos = buildingNameInput.text.size();
+					editingBuildingName = true;
+				}
+			}
+			font12(U"種類: {}"_fmt(buildingOverview.type)).draw(x + 10, y + 40, Palette::White);
+			if (!buildingOverview.headcountLabel.isEmpty()) {
+				font12(U"{}: {} 人"_fmt(buildingOverview.headcountLabel, buildingOverview.headcount)).draw(x + 10, y + 60, Palette::White);
+			}
+			const auto& effects = buildingOverview.effects;
+			auto effectText = [&](RateID::Type rate, const String& label, int row) {
+				const auto it = effects.find(rate);
+				const int value = (it == effects.end()) ? 0 : it->second.influence;
+				font12(U"{}: {:+d}"_fmt(label, value)).draw(x + 10, y + 84 + row * 18, Palette::White);
+			};
+			effectText(RateID::CrimeRate, U"治安への影響", 0);
+			effectText(RateID::LandPrice, U"地価への影響", 1);
+			effectText(RateID::EducationRate, U"教育への影響", 2);
+			effectText(RateID::NoiseRate, U"騒音への影響", 3);
+			if (editingBuildingName) {
+				constexpr int nameInputWidth = 178;
+				const Point nameInputPosition(x + 10, y + 156);
+				const RectF region = SimpleGUI::TextBoxRegion(nameInputPosition, nameInputWidth);
+				const auto& font = SimpleGUI::GetFont();
+				const String prefix = buildingNameInput.text.substr(0, buildingNameInput.cursorPos);
+				const String composition = buildingNameInput.active ? TextInput::GetEditingText() : String{};
+				const double caretWidth = font(prefix + composition).region().w;
+				const double scroll = Max(0.0, caretWidth - (nameInputWidth - 24.0));
+				const double textWidth = font(buildingNameInput.text + composition).region().w;
+				const Rect previousScissor = Graphics2D::GetScissorRect();
+				{
+					// Keep the native text editing and IME behavior, but clip the scrolled drawing.
+					const ScopedRenderStates2D clip(RasterizerState::SolidCullNoneScissor);
+					Graphics2D::SetScissorRect(Rect(nameInputPosition, Size(nameInputWidth, static_cast<int>(std::ceil(region.h)))));
+					SimpleGUI::TextBox(buildingNameInput,
+						Vec2(nameInputPosition.x - scroll, nameInputPosition.y),
+						Max(nameInputWidth + scroll, textWidth + 24.0));
+					Graphics2D::SetScissorRect(previousScissor);
+				}
+				if (SimpleGUI::Button(U"保存", Vec2(x + 194, y + 156), 76) && map.renameBuilding(buildingOverview.objectID, buildingNameInput.text)) {
+					buildingOverview.name = buildingNameInput.text;
+					editingBuildingName = false;
+				}
 			}
 		}
 		

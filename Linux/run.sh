@@ -1,5 +1,1 @@
-#!/usr/bin/env sh
-set -eu
-
-cd "$(dirname "$0")"
-exec ./Cities-Box_Lin
+./Cities-Box_Lin

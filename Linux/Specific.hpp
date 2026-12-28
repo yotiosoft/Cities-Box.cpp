@@ -16,11 +16,11 @@
 #include <iostream>
 #include <filesystem>
 
-#include <UnitaryTools.hpp>
+#include <OtherFunctions.hpp>
 
 /* OS依存の定数など */
 #define LINE_FEED_CODE			0		// 改行コードに用いる文字数
-inline constexpr std::string_view OS = "Linux";	// OS
+#define	OS						"Linux"	// OS
 
 namespace specific {
 	Array<FileStruct> getAllFilesName(string folderPath, string extension);

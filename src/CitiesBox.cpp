@@ -287,6 +287,7 @@ void CitiesBox() {
 				Triangle(center + Vec2{-7, 7}, center + Vec2{-5, 1}, center + Vec2{-1, 5}).draw(iconColor);
 				if (editButton.leftClicked()) {
 					buildingNameInput.text = buildingOverview.name;
+					buildingNameInput.cursorPos = buildingNameInput.text.size();
 					editingBuildingName = true;
 				}
 			}
@@ -305,7 +306,25 @@ void CitiesBox() {
 			effectText(RateID::EducationRate, U"教育への影響", 2);
 			effectText(RateID::NoiseRate, U"騒音への影響", 3);
 			if (editingBuildingName) {
-				SimpleGUI::TextBox(buildingNameInput, Vec2(x + 10, y + 156), 178);
+				constexpr int nameInputWidth = 178;
+				const Point nameInputPosition(x + 10, y + 156);
+				const RectF region = SimpleGUI::TextBoxRegion(nameInputPosition, nameInputWidth);
+				const auto& font = SimpleGUI::GetFont();
+				const String prefix = buildingNameInput.text.substr(0, buildingNameInput.cursorPos);
+				const String composition = buildingNameInput.active ? TextInput::GetEditingText() : String{};
+				const double caretWidth = font(prefix + composition).region().w;
+				const double scroll = Max(0.0, caretWidth - (nameInputWidth - 24.0));
+				const double textWidth = font(buildingNameInput.text + composition).region().w;
+				const Rect previousScissor = Graphics2D::GetScissorRect();
+				{
+					// Keep the native text editing and IME behavior, but clip the scrolled drawing.
+					const ScopedRenderStates2D clip(RasterizerState::SolidCullNoneScissor);
+					Graphics2D::SetScissorRect(Rect(nameInputPosition, Size(nameInputWidth, static_cast<int>(std::ceil(region.h)))));
+					SimpleGUI::TextBox(buildingNameInput,
+						Vec2(nameInputPosition.x - scroll, nameInputPosition.y),
+						Max(nameInputWidth + scroll, textWidth + 24.0));
+					Graphics2D::SetScissorRect(previousScissor);
+				}
 				if (SimpleGUI::Button(U"保存", Vec2(x + 194, y + 156), 76) && map.renameBuilding(buildingOverview.objectID, buildingNameInput.text)) {
 					buildingOverview.name = buildingNameInput.text;
 					editingBuildingName = false;

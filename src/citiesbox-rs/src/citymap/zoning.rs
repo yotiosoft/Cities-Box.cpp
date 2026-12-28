@@ -171,10 +171,7 @@ impl RustCityMap {
                         (tx >= 0 && ty >= 0 && tx < width && ty < height)
                             .then(|| &input.tiles[tile_index(tx, ty)])
                     },
-                    |tx, ty| {
-                        let reservation = self.tiles[ty as usize][tx as usize].reservation;
-                        reservation != ZoneKind::None.repr && reservation != ZONES[zone].0.repr
-                    },
+                    |tx, ty| self.tiles[ty as usize][tx as usize].reservation != ZONES[zone].0.repr,
                 );
                 let Ok(placement) = placement else { continue };
                 let Some(object_id) = last_id.checked_add(1) else {
@@ -401,10 +398,41 @@ mod tests {
     }
 
     #[test]
+    fn road_front_building_requires_the_same_zone_on_its_entire_footprint() {
+        let mut city = city(1, 3);
+        let zone = ZoneKind::HighResidential;
+        assert!(city.set_zone(tile(0, 1, false), zone));
+        let apartments = || {
+            let mut apartment = addon("apartment", 19, Some(HIGH_DENSITY), 1, &[2]);
+            apartment.options[0].height = 2;
+            vec![apartment]
+        };
+        let roads = [(0, 2)];
+        let input = inputs(&city, &roads, apartments());
+        assert!(city.grow_zones(1, input, |_| 0).is_empty());
+        assert!(city.objects.is_empty());
+        assert_eq!(city.zone_at(0, 0).repr, ZoneKind::None.repr);
+        assert_eq!(city.zone_at(0, 1).repr, zone.repr);
+
+        assert!(city.set_zone(tile(0, 0, false), zone));
+        let input = inputs(&city, &roads, apartments());
+        let built = city.grow_zones(1, input, |_| 0);
+        assert_eq!(built.len(), 1);
+        let building = &built[0];
+        assert_eq!(
+            (building.x, building.y, building.width, building.height),
+            (0, 0, 1, 2)
+        );
+        assert_eq!(city.zone_at(0, 0).repr, ZoneKind::None.repr);
+        assert_eq!(city.zone_at(0, 1).repr, ZoneKind::None.repr);
+    }
+
+    #[test]
     fn two_buildings_cannot_claim_overlapping_footprints_in_one_update() {
         let mut city = city(5, 2);
-        assert!(city.set_zone(tile(0, 1, false), ZoneKind::Office));
-        assert!(city.set_zone(tile(3, 1, false), ZoneKind::Office));
+        for x in 0..4 {
+            assert!(city.set_zone(tile(x, 1, false), ZoneKind::Office));
+        }
         let input = inputs(
             &city,
             &[(0, 0), (4, 1)],

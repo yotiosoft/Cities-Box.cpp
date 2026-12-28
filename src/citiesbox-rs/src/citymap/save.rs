@@ -191,6 +191,7 @@ impl RustCityMap {
         // 3. すべてを SaveDataJson に統合
         let save_data = SaveDataJson {
             version: self.version,
+            zoning_reservation_version: Some(1),
             addon_set: self.addon_set_name.clone(),
             city_name: self.city_name.clone(),
             mayor_name: self.mayor_name.clone(),

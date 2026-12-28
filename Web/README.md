@@ -1,7 +1,7 @@
 # Linux build
 
 The Linux target uses OpenSiv3D v0.6.16 and the Rust toolchain. Build files are
-generated out of source in `Linux/build`; the old absolute paths in generated
+generated out of source in `build/linux`; the old absolute paths in generated
 CMake files are not used.
 
 ## Requirements
@@ -49,7 +49,8 @@ cmake --install ~/OpenSiv3D/Linux/build --prefix ~/.local
 From the repository root:
 
 ```sh
-make -C Linux
+cmake -S Linux -B build/linux -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$HOME/.local"
+cmake --build build/linux --parallel
 ```
 
 The executable is generated at `Linux/Cities-Box_Lin`, next to the runtime resources. Run it with:
@@ -61,7 +62,7 @@ Linux/run.sh
 If OpenSiv3D is installed under another prefix, pass it explicitly:
 
 ```sh
-make -C Linux CMAKE_PREFIX_PATH=/path/to/prefix
+cmake -S Linux -B build/linux -DCMAKE_PREFIX_PATH=/path/to/prefix
 ```
 
-For a debug build, use `make -C Linux BUILD_TYPE=Debug`.
+For a debug C++ build, configure with `-DCMAKE_BUILD_TYPE=Debug`.

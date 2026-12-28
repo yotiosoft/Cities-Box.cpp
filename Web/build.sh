@@ -5,7 +5,6 @@ web_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 app_dir="$(dirname "$web_dir")"
 sdk_root="${OPEN_SIV3D_WEB_ROOT:-$(dirname "$app_dir")/opensiv3d-for-web}"
 emsdk_dir="$sdk_root/emsdk"
-rust_dir="$app_dir/src/citiesbox-rs"
 build_dir="$web_dir/build"
 siv3d_dir="$emsdk_dir/upstream/emscripten/cache/sysroot/lib/cmake/Siv3D"
 
@@ -27,10 +26,6 @@ if [[ ! -f "$siv3d_dir/Siv3DConfig.cmake" ]]; then
     echo "Siv3D Web package not installed: $siv3d_dir" >&2
     exit 1
 fi
-
-export CC=emcc CXX=em++ AR=emar
-cargo +1.85.1 build --locked --manifest-path "$rust_dir/Cargo.toml" \
-    --release --target wasm32-unknown-emscripten
 
 cmake_fresh_args=()
 cmake_cache="$build_dir/CMakeCache.txt"

@@ -229,13 +229,13 @@ fn normalized_assignment_array(value: Option<&Value>, kind_key: &str) -> Value {
 fn normalized_reservation(value: Option<&Value>) -> i32 {
     value
         .and_then(Value::as_i64)
-        .map(|number| number as i32)
+        .and_then(|number| i32::try_from(number).ok())
         .or_else(|| {
             value
                 .and_then(Value::as_str)
                 .and_then(|text| text.parse().ok())
         })
-        .unwrap_or(0)
+        .unwrap_or(ffi::ZoneKind::None.repr)
 }
 
 fn normalized_bool(value: Option<&Value>, default: bool) -> bool {
@@ -609,6 +609,22 @@ fn validate_save_data(
     Ok(())
 }
 
+fn normalize_legacy_reservations(data: &mut SaveDataJson) {
+    // Older C++ maps could save the zero-initialized reservation field for every tile.
+    // Once zoning exists, an explicitly zoned map can also contain only zeros.
+    if data.zoning_reservation_version.is_none()
+        && data
+            .map
+            .iter()
+            .flatten()
+            .all(|tile| tile.reservation == ffi::ZoneKind::LowResidential.repr)
+    {
+        for tile in data.map.iter_mut().flatten() {
+            tile.reservation = ffi::ZoneKind::None.repr;
+        }
+    }
+}
+
 fn read_and_normalize_map(
     path: &Path,
 ) -> Result<(SaveDataJson, HashMap<String, AddonMetadata>), String> {
@@ -647,9 +663,10 @@ fn read_and_normalize_map(
     } else {
         normalize_current_map(root, &catalog)?
     };
-    let data: SaveDataJson = serde_json::from_value(normalized)
+    let mut data: SaveDataJson = serde_json::from_value(normalized)
         .map_err(|error| format!("セーブデータの構造が不正です: {error}"))?;
     validate_save_data(&data, &catalog)?;
+    normalize_legacy_reservations(&mut data);
     Ok((data, catalog))
 }
 
@@ -883,4 +900,29 @@ impl RustCityMap {
     }
 
     // スライス（配列の参照）として一括で受け取る
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preserves_mixed_reservations_in_saves_without_a_zoning_version() {
+        let mut city = new_city_map();
+        city.map_size = [3, 1];
+        city.tiles = vec![vec![RustTile::default(); 3]];
+        city.tiles[0][0].reservation = ffi::ZoneKind::LowResidential.repr;
+        city.tiles[0][2].reservation = ffi::ZoneKind::Farm.repr;
+        let mut json: Value = serde_json::from_str(&city.generate_save_json()).unwrap();
+        json.as_object_mut()
+            .unwrap()
+            .remove("Zoning_Reservation_Version");
+        let mut data: SaveDataJson = serde_json::from_value(json).unwrap();
+
+        normalize_legacy_reservations(&mut data);
+
+        assert_eq!(data.map[0][0].reservation, ffi::ZoneKind::LowResidential.repr);
+        assert_eq!(data.map[0][1].reservation, ffi::ZoneKind::None.repr);
+        assert_eq!(data.map[0][2].reservation, ffi::ZoneKind::Farm.repr);
+    }
 }

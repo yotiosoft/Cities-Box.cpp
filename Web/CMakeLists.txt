@@ -20,15 +20,30 @@ if(NOT EXISTS "${SIV3D_WEB_APP}/Templates/Embeddable/web-player.html")
 endif()
 set(CITIES_BOX_BRIDGE
     "${CITIES_BOX_ROOT}/Windows/Cities-Box.cpp/Cities-Box.cpp")
-set(CITIES_BOX_RUST_LIB
-    "${CITIES_BOX_SRC}/citiesbox-rs/target/wasm32-unknown-emscripten/release/libcitiesbox_rs.a")
-
-if(NOT EXISTS "${CITIES_BOX_RUST_LIB}")
-    message(FATAL_ERROR
-        "Rust Web library not found: ${CITIES_BOX_RUST_LIB}")
+find_program(CARGO_EXECUTABLE cargo HINTS "$ENV{HOME}/.cargo/bin")
+if(NOT CARGO_EXECUTABLE)
+    message(FATAL_ERROR "Cargo is required to build Cities Box.")
 endif()
 
-# Linux 版 CMake のソース一覧を Web アプリに適用
+set(CITIES_BOX_WEB_RUST_TOOLCHAIN "1.85.1" CACHE STRING "Rust toolchain for Emscripten")
+set(CITIES_BOX_RUST_DIR "${CITIES_BOX_SRC}/citiesbox-rs")
+set(CITIES_BOX_CARGO_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/cargo")
+set(CITIES_BOX_RUST_TARGET wasm32-unknown-emscripten)
+set(CITIES_BOX_RUST_LIB
+    "${CITIES_BOX_CARGO_TARGET_DIR}/${CITIES_BOX_RUST_TARGET}/release/libcitiesbox_rs.a")
+
+# Let Cargo track Rust inputs, and let CMake track the archive used by the linker.
+add_custom_target(citiesbox_rust
+    COMMAND "${CMAKE_COMMAND}" -E env
+        "CC=${CMAKE_C_COMPILER}" "CXX=${CMAKE_CXX_COMPILER}" "AR=${CMAKE_AR}"
+        "${CARGO_EXECUTABLE}" "+${CITIES_BOX_WEB_RUST_TOOLCHAIN}" build --locked
+        --target "${CITIES_BOX_RUST_TARGET}" --target-dir "${CITIES_BOX_CARGO_TARGET_DIR}" --release
+    WORKING_DIRECTORY "${CITIES_BOX_RUST_DIR}"
+    BYPRODUCTS "${CITIES_BOX_RUST_LIB}"
+    COMMENT "Building citiesbox-rs for Web"
+    VERBATIM
+)
+
 add_executable(Siv3DApp
     "${CITIES_BOX_WEB}/Main.cpp"
     "${CITIES_BOX_WEB}/Specific.cpp"
@@ -65,6 +80,8 @@ add_executable(Siv3DApp
     "${CITIES_BOX_WEB}/bridge/rs-citymap.cpp"
     "${CITIES_BOX_WEB}/bridge/rs-images.cpp"
 )
+
+add_dependencies(Siv3DApp citiesbox_rust)
 
 target_compile_features(Siv3DApp PRIVATE cxx_std_20)
 

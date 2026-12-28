@@ -13,6 +13,20 @@ namespace {
 	constexpr double ZoomStep = 0.5;
 	constexpr double MinZoom = 0.5;
 	constexpr double MaxZoom = 3.0;
+
+	void drawZoningIcon(const Vec2& center, double scale) {
+		const auto plot = [&](const Vec2& offset) {
+			const Vec2 position = center + offset * scale;
+			const Vec2 horizontal{6.5 * scale, 0};
+			const Vec2 vertical{0, 4.5 * scale};
+			return Quad{position - vertical, position + horizontal,
+				position + vertical, position - horizontal};
+		};
+		plot({0, -7}).drawFrame(1.35 * scale, Palette::White);
+		plot({-8.5, 0}).draw(Palette::White);
+		plot({8.5, 0}).draw(Palette::White);
+		plot({0, 7}).draw(Palette::White);
+	}
 }
 
 void Menu::set(PositionStruct newPosition, Size newSize, CityMap* newMap, Sound* newSound, Font* newFont8, Font* newFont12, Font* newFont16) {
@@ -27,6 +41,7 @@ void Menu::set(PositionStruct newPosition, Size newSize, CityMap* newMap, Sound*
 	m_sound = newSound;
 	
 	m_selected_addon = nullptr;
+	m_selected_zone.reset();
 	
 	m_button[U"cursor"].set(IconFont::Cursor, 30, 26, PositionStruct{8, 2});
 	
@@ -154,7 +169,7 @@ void Menu::update(const SimulationSnapshot& simulation, double mapZoom) {
 	const int step = UIConfig::ToolbarIconStep;
 	const int cursorX = 10;
 	const int roadX = cursorX + step + 10;
-	const int parkX = roadX + step * 8 + 10;
+	const int parkX = roadX + step * 9 + 10;
 	const int actionX = parkX + step * 4 + 10;
 	constexpr int zoomWidth = 88;
 	constexpr int meterColumnWidth = 8;
@@ -179,6 +194,16 @@ void Menu::update(const SimulationSnapshot& simulation, double mapZoom) {
 	putButton(U"industrial", roadX + step * 5);
 	putButton(U"farm", roadX + step * 6);
 	putButton(U"public", roadX + step * 7);
+	const Rect zoneButton{m_menu_buttons_pos.x + static_cast<int>(std::round((roadX + step * 8) * toolbarScale)),
+		toolbarY, Max(1, static_cast<int>(step * toolbarScale)), m_size.y - toolbarY * 2};
+	m_zone_button_rect = zoneButton.movedBy(m_position.x, m_position.y);
+	if (m_menu_mode == MenuMode::Zoning) {
+		zoneButton.rounded(4).draw(Color(9, 132, 227));
+	}
+	else if (m_zone_button_rect.mouseOver()) {
+		zoneButton.rounded(4).draw(Color(9, 132, 227, 128));
+	}
+	drawZoningIcon(Vec2{zoneButton.center()}, UIConfig::scaleIcon(30) * toolbarScale / 32.0);
 
 	putButton(U"park", parkX);
 	putButton(U"ship", parkX + step);
@@ -279,6 +304,19 @@ CBAddon* Menu::draw(bool& needUpdate, SimulationSnapshot& simulation, double& ma
 			m_menu_mode = MenuMode::Cursor;
             m_map->breakUnconnectedRoads();         // メニューを閉じた時点で建設が完了していない線路（＝孤立した線路）は除去
 		}
+		needUpdate = true;
+	}
+	if (m_zone_button_rect.leftClicked()) {
+		releaseBeforeButton(m_menu_mode);
+		m_menu_mode = m_menu_mode == MenuMode::Zoning ? MenuMode::Cursor : MenuMode::Zoning;
+		m_selected_addon = nullptr;
+		m_selected_addon_name.clear();
+		m_selected_zone.reset();
+		m_show_addons.clear();
+		m_show_bgm_menu = m_show_budget_menu = m_show_rate_menu = false;
+		m_button[U"bgm"].release();
+		m_button[U"budget"].release();
+		m_button[U"rate"].release();
 		needUpdate = true;
 	}
 	if (m_button[U"residential"].pushRelative(m_position)) {
@@ -524,19 +562,36 @@ CBAddon* Menu::draw(bool& needUpdate, SimulationSnapshot& simulation, double& ma
 		}
 	}
 
+	if (m_menu_mode != MenuMode::Zoning && m_zone_button_rect.mouseOver()) {
+		const auto label = (*m_font12)(U"地区指定");
+		const Vec2 center{m_zone_button_rect.center().x, m_position.y - 14.0};
+		label.regionAt(center).stretched(6, 3).rounded(4).draw(Color(26, 35, 44));
+		label.drawAt(center, Palette::White);
+	}
+
 	return m_selected_addon;
 }
 
-bool Menu::isPointerOverPopup() const {
-	return m_show_bgm_menu && m_popup_rect.mouseOver();
+Optional<rust::citymap::ZoneKind> Menu::selectedZone() const {
+	return m_menu_mode == MenuMode::Zoning ? m_selected_zone : Optional<rust::citymap::ZoneKind>{};
 }
 
-#if SIV3D_PLATFORM(WEB)
+Rect Menu::zoningPanel() const {
+	return Rect(m_position.x, m_position.y - 74, m_size.x, 74);
+}
+
+bool Menu::isPointerOverPopup() const {
+	return (m_show_bgm_menu && m_popup_rect.mouseOver())
+		|| (m_menu_mode == MenuMode::Zoning && zoningPanel().mouseOver());
+}
+
 int Menu::mapAreaBottom() const {
+	if (m_menu_mode == MenuMode::Zoning) return zoningPanel().y;
 	return m_position.y - (m_show_addons.isEmpty() ? 0
 		: UIConfig::AddonMenuIconRowHeight + UIConfig::AddonMenuDetailsHeight);
 }
 
+#if SIV3D_PLATFORM(WEB)
 Rect Menu::activePopupRect() const {
 	return (m_show_rate_menu || m_show_budget_menu || m_show_bgm_menu) ? m_popup_rect : Rect{};
 }
@@ -695,7 +750,32 @@ bool Menu::budgetMenu(SimulationSnapshot& simulation) {
 	return changed;
 }
 
+void Menu::zoningMenu() {
+	using rust::citymap::ZoneKind;
+	const std::pair<ZoneKind, StringView> choices[] = {
+		{ZoneKind::LowResidential, U"低密度住居"}, {ZoneKind::HighResidential, U"高密度住居"},
+		{ZoneKind::LowCommercial, U"低密度商業"}, {ZoneKind::HighCommercial, U"高密度商業"},
+		{ZoneKind::Office, U"オフィス"}, {ZoneKind::Industrial, U"工業"},
+		{ZoneKind::Farm, U"農業"}, {ZoneKind::None, U"地区解除"},
+	};
+	const Rect panel = zoningPanel();
+	panel.draw(Color(45, 52, 54));
+	const int width = (panel.w - 16) / 4;
+	for (int i = 0; i < 8; ++i) {
+		const auto [zone, label] = choices[i];
+		const Rect choice{panel.x + 8 + (i % 4) * width, panel.y + 5 + (i / 4) * 33, width - 4, 30};
+		if (choice.leftClicked()) m_selected_zone = zone;
+		choice.draw(m_selected_zone == zone ? Color(9, 105, 180) : Color(59, 68, 71));
+		Rect(choice.x + 6, choice.y + 8, 14, 14).draw(CityMap::zoneColor(zone));
+		(*m_font12)(label).draw(choice.x + 25, choice.y + 4);
+	}
+}
+
 void Menu::addonMenu() {
+	if (m_menu_mode == MenuMode::Zoning) {
+		zoningMenu();
+		return;
+	}
 	if (m_show_addons.size() == 0) {
 		return;
 	}

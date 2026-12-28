@@ -948,6 +948,10 @@ namespace rust {
     struct BuildOption;
     struct BuildRequest;
     struct BuildDecision;
+    enum class ZoneKind : ::std::int32_t;
+    struct ZoneAddon;
+    struct ZoningInputs;
+    struct ZoneBuilding;
     struct RustCityMap;
   }
 }
@@ -964,7 +968,6 @@ struct RawTileData final {
   ::std::int32_t workers_farm CXX_DEFAULT_VALUE(0);
   ::std::int32_t workers_public CXX_DEFAULT_VALUE(0);
   ::std::int32_t students CXX_DEFAULT_VALUE(0);
-  ::std::int32_t reservation CXX_DEFAULT_VALUE(0);
 
   using IsRelocatable = ::std::true_type;
 };
@@ -1260,6 +1263,7 @@ struct SimulationUpdate final {
   ::rust::Vec<::rust::citymap::ResidentialTileState> residential_tiles;
   ::rust::Vec<::rust::citymap::WorkPlaceTileState> work_place_tiles;
   ::rust::Vec<::rust::citymap::SchoolTileState> school_tiles;
+  ::rust::Vec<::rust::citymap::ZoneBuilding> zone_buildings;
 
   using IsRelocatable = ::std::true_type;
 };
@@ -1424,9 +1428,63 @@ struct BuildDecision final {
 };
 #endif // CXXBRIDGE1_STRUCT_rust$citymap$BuildDecision
 
+#ifndef CXXBRIDGE1_ENUM_rust$citymap$ZoneKind
+#define CXXBRIDGE1_ENUM_rust$citymap$ZoneKind
+enum class ZoneKind : ::std::int32_t {
+  None = -1,
+  LowResidential = 0,
+  LowCommercial = 1,
+  Office = 2,
+  Industrial = 3,
+  Farm = 4,
+  HighResidential = 6,
+  HighCommercial = 7,
+};
+#endif // CXXBRIDGE1_ENUM_rust$citymap$ZoneKind
+
+#ifndef CXXBRIDGE1_STRUCT_rust$citymap$ZoneAddon
+#define CXXBRIDGE1_STRUCT_rust$citymap$ZoneAddon
+struct ZoneAddon final {
+  ::rust::String addon_id;
+  ::rust::Vec<::std::int32_t> categories;
+  ::rust::Vec<::rust::citymap::BuildOption> options;
+
+  using IsRelocatable = ::std::true_type;
+};
+#endif // CXXBRIDGE1_STRUCT_rust$citymap$ZoneAddon
+
+#ifndef CXXBRIDGE1_STRUCT_rust$citymap$ZoningInputs
+#define CXXBRIDGE1_STRUCT_rust$citymap$ZoningInputs
+struct ZoningInputs final {
+  ::std::int32_t last_object_id CXX_DEFAULT_VALUE(0);
+  ::rust::Vec<::rust::citymap::BuildTile> tiles;
+  ::rust::Vec<::rust::citymap::ZoneAddon> addons;
+
+  using IsRelocatable = ::std::true_type;
+};
+#endif // CXXBRIDGE1_STRUCT_rust$citymap$ZoningInputs
+
+#ifndef CXXBRIDGE1_STRUCT_rust$citymap$ZoneBuilding
+#define CXXBRIDGE1_STRUCT_rust$citymap$ZoneBuilding
+struct ZoneBuilding final {
+  ::std::int32_t object_id CXX_DEFAULT_VALUE(0);
+  ::rust::String addon_id;
+  ::std::int32_t direction CXX_DEFAULT_VALUE(0);
+  ::std::int32_t x CXX_DEFAULT_VALUE(0);
+  ::std::int32_t y CXX_DEFAULT_VALUE(0);
+  ::std::int32_t width CXX_DEFAULT_VALUE(0);
+  ::std::int32_t height CXX_DEFAULT_VALUE(0);
+
+  using IsRelocatable = ::std::true_type;
+};
+#endif // CXXBRIDGE1_STRUCT_rust$citymap$ZoneBuilding
+
 #ifndef CXXBRIDGE1_STRUCT_rust$citymap$RustCityMap
 #define CXXBRIDGE1_STRUCT_rust$citymap$RustCityMap
 struct RustCityMap final : public ::rust::Opaque {
+  ::rust::citymap::ZoneKind zone_at(::std::int32_t x, ::std::int32_t y) const noexcept;
+  bool set_zone(::rust::citymap::BuildTile tile, ::rust::citymap::ZoneKind zone) noexcept;
+  bool will_run_zoning(::std::int32_t minutes_delta) const noexcept;
   ::rust::citymap::ConnectableNetworkAnalysis rebuild_connectable_network(::rust::Vec<::rust::citymap::ConnectableNetworkNode> nodes) noexcept;
   void upsert_connectable_node(::rust::citymap::ConnectableNetworkNode node) noexcept;
   bool connect_connectable_nodes(::rust::citymap::ConnectableNetworkEdge edge) noexcept;
@@ -1436,7 +1494,7 @@ struct RustCityMap final : public ::rust::Opaque {
   bool commit_loaded_city_map() noexcept;
   void clear_objects() noexcept;
   void add_object(::std::int32_t id, ::rust::String addon_en, ::rust::String orig_name, ::rust::String type_id, ::rust::String dir_id, ::std::int32_t x, ::std::int32_t y, bool visible) noexcept;
-  void set_tile_basic(::std::int32_t x, ::std::int32_t y, ::std::int32_t residents, ::std::int32_t students, ::std::int32_t reservation, ::rust::String orig_name) noexcept;
+  void set_tile_basic(::std::int32_t x, ::std::int32_t y, ::std::int32_t residents, ::std::int32_t students, ::rust::String orig_name) noexcept;
   void add_tile_object_ref(::std::int32_t x, ::std::int32_t y, ::std::int32_t obj_id, ::std::int32_t rel_x, ::std::int32_t rel_y, bool visible) noexcept;
   void set_tile_stats(::std::int32_t x, ::std::int32_t y, ::rust::Vec<::std::int32_t> ages, ::rust::Vec<::rust::String> genders) noexcept;
   void add_tile_rate(::std::int32_t x, ::std::int32_t y, ::rust::String key, ::std::int32_t value) noexcept;
@@ -1447,7 +1505,7 @@ struct RustCityMap final : public ::rust::Opaque {
   ::rust::citymap::SimulationSnapshot set_finance_settings(::rust::citymap::BudgetSettings budget, ::rust::citymap::TaxSettings tax) noexcept;
   void charge_construction_cost() noexcept;
   bool will_run_daily_update(::std::int32_t minutes_delta) const noexcept;
-  ::rust::citymap::SimulationUpdate update_world(::std::int32_t minutes_delta, ::rust::Vec<::rust::citymap::ResidentialTileState> residential_tiles, ::rust::Vec<::rust::citymap::WorkPlaceTileState> work_place_tiles, ::rust::Vec<::rust::citymap::SchoolTileState> school_tiles, ::rust::Vec<::rust::citymap::DemandTileState> demand_tiles, ::rust::citymap::SpecialDemandState special_demand, ::rust::Vec<::rust::citymap::SimulationObjectState> simulation_objects) noexcept;
+  ::rust::citymap::SimulationUpdate update_world(::std::int32_t minutes_delta, ::rust::Vec<::rust::citymap::ResidentialTileState> residential_tiles, ::rust::Vec<::rust::citymap::WorkPlaceTileState> work_place_tiles, ::rust::Vec<::rust::citymap::SchoolTileState> school_tiles, ::rust::Vec<::rust::citymap::DemandTileState> demand_tiles, ::rust::citymap::SpecialDemandState special_demand, ::rust::Vec<::rust::citymap::SimulationObjectState> simulation_objects, ::rust::citymap::ZoningInputs zoning) noexcept;
   void set_save_version(::std::int32_t version) noexcept;
   void set_new_city_metadata(::rust::String city_name, ::rust::String addon_set_name) noexcept;
   void bulk_set_tiles(::rust::Slice<::rust::citymap::RawTileData const> data, ::std::int32_t width, ::std::int32_t height) noexcept;

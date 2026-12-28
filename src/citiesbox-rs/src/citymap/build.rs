@@ -1,9 +1,17 @@
-use super::ffi::{BuildDecision, BuildRequest};
+use super::ffi::{BuildDecision, BuildRequest, BuildTile};
 
 const NORTH: i32 = 1;
 const SOUTH: i32 = 2;
 const EAST: i32 = 5;
 const WEST: i32 = 9;
+
+pub(super) struct Placement {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    pub direction: i32,
+}
 
 fn denied(code: i32, message: &str) -> BuildDecision {
     BuildDecision {
@@ -15,16 +23,48 @@ fn denied(code: i32, message: &str) -> BuildDecision {
 }
 
 pub(super) fn plan_build(request: BuildRequest) -> BuildDecision {
-    if request.x < 0 || request.y < 0 || request.x >= request.map_width || request.y >= request.map_height {
-        return denied(4, "マップの範囲外には建設できません。");
+    let lookup = |x, y| request.tiles.iter().find(|tile| tile.x == x && tile.y == y);
+    match plan_placement(&request, !request.connectable, lookup, |_, _| false) {
+        Ok(placement) => BuildDecision {
+            allowed: true,
+            direction: placement.direction,
+            error_code: 0,
+            error_message: String::new(),
+        },
+        Err(error) => error,
+    }
+}
+
+pub(super) fn plan_placement<'a>(
+    request: &BuildRequest,
+    requires_road: bool,
+    tile_at: impl Fn(i32, i32) -> Option<&'a BuildTile>,
+    blocks_footprint: impl Fn(i32, i32) -> bool,
+) -> Result<Placement, BuildDecision> {
+    if request.x < 0
+        || request.y < 0
+        || request.x >= request.map_width
+        || request.y >= request.map_height
+    {
+        return Err(denied(4, "マップの範囲外には建設できません。"));
     }
     if request.put_type {
-        return BuildDecision { allowed: true, direction: 0, error_code: 0, error_message: String::new() };
+        return Ok(Placement {
+            x: request.x,
+            y: request.y,
+            width: 1,
+            height: 1,
+            direction: 0,
+        });
     }
 
-    let target_occupied = request.tiles.iter().any(|tile| tile.x == request.x && tile.y == request.y && tile.has_structure);
-    if target_occupied && (!request.crossable || request.tiles.iter().any(|tile| tile.x == request.x && tile.y == request.y && tile.has_nonconnectable_structure)) {
-        return denied(3, "既存の道路または建物があるため、建設できません。");
+    if tile_at(request.x, request.y).is_some_and(|tile| {
+        tile.has_structure && (!request.crossable || tile.has_nonconnectable_structure)
+    }) {
+        return Err(denied(
+            3,
+            "既存の道路または建物があるため、建設できません。",
+        ));
     }
 
     let mut has_road = false;
@@ -37,10 +77,8 @@ pub(super) fn plan_build(request: BuildRequest) -> BuildDecision {
             WEST => (-1, 0),
             _ => (0, 0),
         };
-        if !request.connectable {
-            let nx = request.x + dx;
-            let ny = request.y + dy;
-            if !request.tiles.iter().any(|tile| tile.x == nx && tile.y == ny && tile.has_road) {
+        if requires_road {
+            if !tile_at(request.x + dx, request.y + dy).is_some_and(|tile| tile.has_road) {
                 continue;
             }
             has_road = true;
@@ -48,37 +86,58 @@ pub(super) fn plan_build(request: BuildRequest) -> BuildDecision {
         if !option.available || option.width <= 0 || option.height <= 0 {
             continue;
         }
-        let origin_x = request.x - if option.direction == EAST { option.width - 1 } else { 0 };
-        let origin_y = request.y - if matches!(option.direction, EAST | SOUTH | WEST) { option.height - 1 } else { 0 };
-        if origin_x < 0 || origin_y < 0 || origin_x + option.width > request.map_width || origin_y + option.height > request.map_height {
+        let x = request.x
+            - if option.direction == EAST {
+                option.width - 1
+            } else {
+                0
+            };
+        let y = request.y
+            - if matches!(option.direction, EAST | SOUTH | WEST) {
+                option.height - 1
+            } else {
+                0
+            };
+        if x < 0
+            || y < 0
+            || option.width > request.map_width - x
+            || option.height > request.map_height - y
+        {
             continue;
         }
-        let mut blocked = false;
-        for y in origin_y..origin_y + option.height {
-            for x in origin_x..origin_x + option.width {
-                let Some(tile) = request.tiles.iter().find(|tile| tile.x == x && tile.y == y) else {
-                    blocked = true;
-                    break;
+        let clear = (y..y + option.height).all(|ty| {
+            (x..x + option.width).all(|tx| {
+                let Some(tile) = tile_at(tx, ty) else {
+                    return false;
                 };
-                if tile.has_structure && !(request.crossable && request.connectable && x == request.x && y == request.y && tile.has_connectable && !tile.has_nonconnectable_structure) {
-                    has_obstacle = true;
-                    blocked = true;
-                    break;
-                }
-            }
-            if blocked { break; }
-        }
-        if !blocked {
-            return BuildDecision { allowed: true, direction: option.direction, error_code: 0, error_message: String::new() };
+                let can_cross = request.crossable
+                    && request.connectable
+                    && tx == request.x
+                    && ty == request.y
+                    && tile.has_connectable
+                    && !tile.has_nonconnectable_structure;
+                let occupied = tile.has_structure && !can_cross;
+                has_obstacle |= occupied;
+                !occupied && !blocks_footprint(tx, ty)
+            })
+        });
+        if clear {
+            return Ok(Placement {
+                x,
+                y,
+                width: option.width,
+                height: option.height,
+                direction: option.direction,
+            });
         }
     }
-    if !request.connectable && !has_road {
+    Err(if requires_road && !has_road {
         denied(1, "道路に隣接していないため、建設できません。")
     } else if has_obstacle {
         denied(3, "既存の道路または建物があるため、建設できません。")
     } else {
         denied(2, "周囲に建設するための土地がないため、建設できません。")
-    }
+    })
 }
 
 #[cfg(test)]
@@ -87,15 +146,32 @@ mod tests {
     use crate::citymap::ffi::{BuildOption, BuildTile};
 
     fn tile(x: i32, y: i32, road: bool, structure: bool) -> BuildTile {
-        BuildTile { x, y, has_road: road, has_structure: structure, has_connectable: road, has_nonconnectable_structure: structure && !road }
+        BuildTile {
+            x,
+            y,
+            has_road: road,
+            has_structure: structure,
+            has_connectable: road,
+            has_nonconnectable_structure: structure && !road,
+        }
     }
 
     fn request() -> BuildRequest {
         BuildRequest {
-            x: 1, y: 1, map_width: 4, map_height: 4,
-            connectable: false, put_type: false, crossable: false,
+            x: 1,
+            y: 1,
+            map_width: 4,
+            map_height: 4,
+            connectable: false,
+            put_type: false,
+            crossable: false,
             tiles: vec![tile(1, 1, false, false), tile(1, 0, false, false)],
-            options: vec![BuildOption { direction: NORTH, width: 1, height: 1, available: true }],
+            options: vec![BuildOption {
+                direction: NORTH,
+                width: 1,
+                height: 1,
+                available: true,
+            }],
         }
     }
 

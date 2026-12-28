@@ -68,8 +68,9 @@
 		7CEA50472F0AA53D001538F9 /* Cargo.toml in Resources */ = {isa = PBXBuildFile; fileRef = 7CEA50452F0AA53D001538F9 /* Cargo.toml */; };
 		7CEA50482F0AA53D001538F9 /* lib.rs in Resources */ = {isa = PBXBuildFile; fileRef = 7CEA50432F0AA53D001538F9 /* lib.rs */; };
 		7CEA504A2F0AA696001538F9 /* libcitiesbox_rs.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 7CEA50492F0AA683001538F9 /* libcitiesbox_rs.a */; };
-		7CEA504D2F0AAF3B001538F9 /* citiesbox-rs.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 7CEA504C2F0AAF3B001538F9 /* citiesbox-rs.cpp */; };
+		7CEA504D2F0AAF3B001538F9 /* rs-citymap.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 7CEA504C2F0AAF3B001538F9 /* rs-citymap.cpp */; };
 		7CEA504F2F0AAF5C001538F9 /* images.rs in Resources */ = {isa = PBXBuildFile; fileRef = 7CEA504E2F0AAF5C001538F9 /* images.rs */; };
+		81A438C02FB25F6000CE186D /* rs-images.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 81A438C12FB25F6000CE186D /* rs-images.cpp */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -166,10 +167,12 @@
 		7CEA50392F0A8996001538F9 /* librust_test.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; name = librust_test.a; path = "../../src/rust-test/target/x86_64-apple-darwin/release/librust_test.a"; sourceTree = "<group>"; };
 		7CEA50432F0AA53D001538F9 /* lib.rs */ = {isa = PBXFileReference; lastKnownFileType = text; path = lib.rs; sourceTree = "<group>"; };
 		7CEA50452F0AA53D001538F9 /* Cargo.toml */ = {isa = PBXFileReference; lastKnownFileType = text; path = Cargo.toml; sourceTree = "<group>"; };
-		7CEA50492F0AA683001538F9 /* libcitiesbox_rs.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; name = libcitiesbox_rs.a; path = "../../rust-lib/citiesbox-rs/x86_64-apple-darwin/release/libcitiesbox_rs.a"; sourceTree = "<group>"; };
-		7CEA504B2F0AAF3B001538F9 /* citiesbox-rs.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "citiesbox-rs.h"; sourceTree = "<group>"; };
-		7CEA504C2F0AAF3B001538F9 /* citiesbox-rs.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "citiesbox-rs.cpp"; sourceTree = "<group>"; };
+		7CEA50492F0AA683001538F9 /* libcitiesbox_rs.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; path = libcitiesbox_rs.a; sourceTree = DERIVED_FILE_DIR; };
+		7CEA504B2F0AAF3B001538F9 /* rs-citymap.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "rs-citymap.h"; sourceTree = DERIVED_FILE_DIR; };
+		7CEA504C2F0AAF3B001538F9 /* rs-citymap.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "rs-citymap.cpp"; sourceTree = DERIVED_FILE_DIR; };
 		7CEA504E2F0AAF5C001538F9 /* images.rs */ = {isa = PBXFileReference; lastKnownFileType = text; path = images.rs; sourceTree = "<group>"; };
+		81A438C12FB25F6000CE186D /* rs-images.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "rs-images.cpp"; sourceTree = DERIVED_FILE_DIR; };
+		81A438C22FB25F6000CE186D /* rs-images.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = "rs-images.h"; sourceTree = DERIVED_FILE_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -346,14 +349,16 @@
 		7CEA50462F0AA53D001538F9 /* citiesbox-rs */ = {
 			isa = PBXGroup;
 			children = (
-				7CEA504B2F0AAF3B001538F9 /* citiesbox-rs.h */,
-				7CEA504C2F0AAF3B001538F9 /* citiesbox-rs.cpp */,
+				7CEA504B2F0AAF3B001538F9 /* rs-citymap.h */,
+				7CEA504C2F0AAF3B001538F9 /* rs-citymap.cpp */,
+				81A438C12FB25F6000CE186D /* rs-images.cpp */,
+				81A438C22FB25F6000CE186D /* rs-images.h */,
 				7CEA50442F0AA53D001538F9 /* src */,
 				7CEA50452F0AA53D001538F9 /* Cargo.toml */,
 			);
 			name = "citiesbox-rs";
-			path = "/Users/ytani/git/CitiesBox.cpp/src/citiesbox-rs";
-			sourceTree = "<absolute>";
+			path = "../../src/citiesbox-rs";
+			sourceTree = SOURCE_ROOT;
 		};
 /* End PBXGroup section */
 
@@ -425,21 +430,28 @@
 /* Begin PBXShellScriptBuildPhase section */
 		7CEA4E612F0A72C6001538F9 /* Build Rust crates */ = {
 			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			inputFileListPaths = (
 			);
 			inputPaths = (
+				"$(PROJECT_DIR)/build-rust.sh",
 			);
 			name = "Build Rust crates";
 			outputFileListPaths = (
 			);
 			outputPaths = (
+				"$(DERIVED_FILE_DIR)/libcitiesbox_rs.a",
+				"$(DERIVED_FILE_DIR)/rs-citymap.cpp",
+				"$(DERIVED_FILE_DIR)/rs-citymap.h",
+				"$(DERIVED_FILE_DIR)/rs-images.cpp",
+				"$(DERIVED_FILE_DIR)/rs-images.h",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "export PATH=\"$HOME/.cargo/bin:$PATH\"\n\n# 名前\nLIB_NAME=\"citiesbox-rs\"\n\n# プロジェクトのルートに移動（Rustディレクトリが project_root/src/rust-test の場合）\ncd \"$PROJECT_DIR/../../src/$LIB_NAME\"\n\n# アーキテクチャに合わせてビルド (Apple Siliconなら aarch64, Intelなら x86_64)\nif [ \"$ARCHS\" = \"arm64\" ]; then\n    cargo build --release --target aarch64-apple-darwin --target-dir \"$PROJECT_DIR/../../rust-lib/$LIB_NAME/\"\nelse\n    cargo build --release --target x86_64-apple-darwin --target-dir \"$PROJECT_DIR/../../rust-lib/$LIB_NAME/\"\nfi\n\n# C source file の生成\ncxxbridge src/lib.rs > citiesbox-rs.cpp\ncxxbridge src/images.rs >> citiesbox-rs.cpp\n\n# ヘッダの自動更新\ncxxbridge src/lib.rs --header > \"$PROJECT_DIR/../../src/$LIB_NAME/citiesbox-rs.h\"\ncxxbridge src/images.rs --header >> \"$PROJECT_DIR/../../src/$LIB_NAME/citiesbox-rs.h\"\ncxxbridge --header > \"$PROJECT_DIR/../../src/cxx.h\"\n";
+			shellScript = "exec /bin/sh \"$PROJECT_DIR/build-rust.sh\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -476,7 +488,8 @@
 				7C55EE532838A09A00E5435D /* SubWindow.cpp in Sources */,
 				7C55EE522838A09A00E5435D /* AddonType.cpp in Sources */,
 				7C55EE602838A09A00E5435D /* CitiesBox.cpp in Sources */,
-				7CEA504D2F0AAF3B001538F9 /* citiesbox-rs.cpp in Sources */,
+				7CEA504D2F0AAF3B001538F9 /* rs-citymap.cpp in Sources */,
+				81A438C02FB25F6000CE186D /* rs-images.cpp in Sources */,
 				7C55EE632838A09A00E5435D /* ConnectableObject.cpp in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -603,7 +616,9 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				HEADER_SEARCH_PATHS = (
+					"$(DERIVED_FILE_DIR)",
 					../../include,
 					../../include/ThirdParty,
 					./src,
@@ -626,7 +641,6 @@
 					../../lib/macOS/opencv,
 					../../lib/macOS/opus,
 					../../lib/macOS/zlib,
-					"../../rust-lib/citiesbox-rs/x86_64-apple-darwin/release",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 10.15;
 				MTL_ENABLE_DEBUG_INFO = YES;
@@ -681,7 +695,9 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				HEADER_SEARCH_PATHS = (
+					"$(DERIVED_FILE_DIR)",
 					../../include,
 					../../include/ThirdParty,
 					./src,
@@ -704,7 +720,6 @@
 					../../lib/macOS/opencv,
 					../../lib/macOS/opus,
 					../../lib/macOS/zlib,
-					"../../rust-lib/citiesbox-rs/x86_64-apple-darwin/release",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 10.15;
 				MTL_ENABLE_DEBUG_INFO = NO;

@@ -5,6 +5,8 @@ use super::*;
 pub struct SaveDataJson {
     #[serde(rename = "Version")]
     pub version: i32,
+    #[serde(rename = "Zoning_Reservation_Version", default)]
+    pub zoning_reservation_version: Option<u32>,
     #[serde(rename = "Addon_Set")]
     pub addon_set: String,
     #[serde(rename = "City_Name")]
@@ -147,7 +149,7 @@ pub struct SchoolJson {
 }
 
 // タイルデータ
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct RustTile {
     pub residents: i32,
     pub workers_commercial: i32,
@@ -170,6 +172,28 @@ pub struct RustTile {
 
     // タイル上のオブジェクト情報 (ObjectStruct相当)
     pub object_structs: Vec<RustTileObjectReference>,
+}
+
+impl Default for RustTile {
+    fn default() -> Self {
+        Self {
+            residents: 0,
+            workers_commercial: 0,
+            workers_office: 0,
+            workers_industrial: 0,
+            workers_farm: 0,
+            workers_public: 0,
+            students: 0,
+            reservation: super::ffi::ZoneKind::None.repr,
+            original_name: String::new(),
+            rate: HashMap::new(),
+            age: Vec::new(),
+            gender: Vec::new(),
+            work_places: Vec::new(),
+            schools: Vec::new(),
+            object_structs: Vec::new(),
+        }
+    }
 }
 
 pub struct RustObject {

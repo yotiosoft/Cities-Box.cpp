@@ -286,6 +286,18 @@ void CitiesBox() {
 		}
 
 		if (showBuildingOverview) {
+			CityMap::BuildingOverview currentOverview;
+			if (map.getBuildingOverview(overviewCoordinate, currentOverview)
+				&& currentOverview.objectID == buildingOverview.objectID) {
+				buildingOverview = std::move(currentOverview);
+			}
+			else {
+				showBuildingOverview = false;
+				editingBuildingName = false;
+			}
+		}
+
+		if (showBuildingOverview) {
 			const PositionStruct tilePosition = map.coordinateToPosition(overviewCoordinate, camera);
 			const Vec2 tileCenter{ tilePosition.x + CHIP_SIZE / 2.0, tilePosition.y + CHIP_SIZE / 4.0 };
 			const Vec2 viewportCenter = Scene::CenterF() - Vec2{0, UIConfig::MenuBarHeight / 2.0};

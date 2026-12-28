@@ -89,3 +89,11 @@ Windows/Cities-Box.cpp/Cities-Box.cpp/App/log.txt
 /Linux/CMakeFiles/
 /Linux/cmake_install.cmake
 /Linux/Cities-Box_Lin
+
+# Save files and log files
+*.cbj_temp
+*.cbx_temp
+*/log.txt
+*/citiesbox_rs.d
+*/citiesbox_rs.lib
+

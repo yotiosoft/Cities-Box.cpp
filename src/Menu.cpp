@@ -13,6 +13,20 @@ namespace {
 	constexpr double ZoomStep = 0.5;
 	constexpr double MinZoom = 0.5;
 	constexpr double MaxZoom = 3.0;
+
+	void drawZoningIcon(const Vec2& center, double scale) {
+		const auto plot = [&](const Vec2& offset) {
+			const Vec2 position = center + offset * scale;
+			const Vec2 horizontal{6.5 * scale, 0};
+			const Vec2 vertical{0, 4.5 * scale};
+			return Quad{position - vertical, position + horizontal,
+				position + vertical, position - horizontal};
+		};
+		plot({0, -7}).drawFrame(1.35 * scale, Palette::White);
+		plot({-8.5, 0}).draw(Palette::White);
+		plot({8.5, 0}).draw(Palette::White);
+		plot({0, 7}).draw(Palette::White);
+	}
 }
 
 void Menu::set(PositionStruct newPosition, Size newSize, CityMap* newMap, Sound* newSound, Font* newFont8, Font* newFont12, Font* newFont16) {
@@ -183,9 +197,13 @@ void Menu::update(const SimulationSnapshot& simulation, double mapZoom) {
 	const Rect zoneButton{m_menu_buttons_pos.x + static_cast<int>(std::round((roadX + step * 8) * toolbarScale)),
 		toolbarY, Max(1, static_cast<int>(step * toolbarScale)), m_size.y - toolbarY * 2};
 	m_zone_button_rect = zoneButton.movedBy(m_position.x, m_position.y);
-	zoneButton.draw(m_menu_mode == MenuMode::Zoning ? Color(9, 132, 227) : Color(59, 68, 71));
-	(*m_font8)(U"地区").drawAt(zoneButton.center().x, zoneButton.center().y - 6);
-	(*m_font8)(U"指定").drawAt(zoneButton.center().x, zoneButton.center().y + 6);
+	if (m_menu_mode == MenuMode::Zoning) {
+		zoneButton.rounded(4).draw(Color(9, 132, 227));
+	}
+	else if (m_zone_button_rect.mouseOver()) {
+		zoneButton.rounded(4).draw(Color(9, 132, 227, 128));
+	}
+	drawZoningIcon(Vec2{zoneButton.center()}, UIConfig::scaleIcon(30) * toolbarScale / 32.0);
 
 	putButton(U"park", parkX);
 	putButton(U"ship", parkX + step);
@@ -542,6 +560,13 @@ CBAddon* Menu::draw(bool& needUpdate, SimulationSnapshot& simulation, double& ma
 		if (budgetMenu(simulation)) {
 			needUpdate = true;
 		}
+	}
+
+	if (m_menu_mode != MenuMode::Zoning && m_zone_button_rect.mouseOver()) {
+		const auto label = (*m_font12)(U"地区指定");
+		const Vec2 center{m_zone_button_rect.center().x, m_position.y - 14.0};
+		label.regionAt(center).stretched(6, 3).rounded(4).draw(Color(26, 35, 44));
+		label.drawAt(center, Palette::White);
 	}
 
 	return m_selected_addon;

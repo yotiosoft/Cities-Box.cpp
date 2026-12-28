@@ -5,6 +5,8 @@ use super::*;
 pub struct SaveDataJson {
     #[serde(rename = "Version")]
     pub version: i32,
+    #[serde(rename = "Zoning_Reservation_Version", default)]
+    pub zoning_reservation_version: Option<u32>,
     #[serde(rename = "Addon_Set")]
     pub addon_set: String,
     #[serde(rename = "City_Name")]

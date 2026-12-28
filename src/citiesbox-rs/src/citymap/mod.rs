@@ -1103,12 +1103,16 @@ mod tests {
         assert_eq!((result.city.map_width, result.city.map_height), (100, 100));
         assert_eq!(result.city.tiles.len(), 10_000);
         assert!(!result.city.objects.is_empty());
+        assert!(
+            result.city.tiles.iter().all(|tile| tile.reservation == ffi::ZoneKind::None.repr)
+        );
 
         assert!(city.commit_loaded_city_map());
         assert_eq!(city.version, 142);
         assert_eq!(city.map_size, [100, 100]);
         assert_eq!(city.tiles.len(), 100);
         assert!(!city.objects.is_empty());
+        assert!(!city.will_run_zoning(60));
         assert!(!city.commit_loaded_city_map());
     }
 

@@ -1,5 +1,5 @@
 use super::{
-    CoordinateJson, RustCityMap, RustTileObjectReference,
+    RustCityMap, RustTileObjectReference,
     build::plan_placement,
     ffi::{BuildRequest, BuildTile, ZoneAddon, ZoneBuilding, ZoneKind, ZoningInputs},
 };
@@ -415,6 +415,38 @@ mod tests {
         assert_eq!((built[0].x, built[0].y, built[0].width), (0, 1, 3));
         assert_eq!(city.zone_at(3, 1).repr, ZoneKind::Office.repr);
         assert!(city.tiles[1][3].object_structs.is_empty());
+    }
+
+    #[test]
+    fn cbj_round_trip_preserves_a_map_fully_zoned_for_low_density_residential() {
+        let mut city = city(2, 2);
+        for y in 0..2 {
+            for x in 0..2 {
+                assert!(city.set_zone(tile(x, y, false), ZoneKind::LowResidential));
+            }
+        }
+        let unique = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path = super::super::tests::sample_map_path(&format!(
+            "all-residential-{}-{unique}.cbj",
+            std::process::id()
+        ));
+        let path_string = path.to_string_lossy().into_owned();
+        assert!(city.save_to_file(path_string.clone()));
+
+        let mut loaded = new_city_map();
+        let result = loaded.load_city_map(path_string);
+        std::fs::remove_file(path).unwrap();
+        assert!(result.success, "{}", result.error_message);
+        assert!(loaded.commit_loaded_city_map());
+        for y in 0..2 {
+            for x in 0..2 {
+                assert!(loaded.zone_at(x, y) == ZoneKind::LowResidential);
+            }
+        }
+        assert!(loaded.will_run_zoning(60));
     }
 
     #[test]

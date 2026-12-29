@@ -956,6 +956,7 @@ namespace rust {
     struct CityStatistics;
     struct MonthlyCityRecord;
     struct CityInformation;
+    struct AutosaveEntry;
     struct RustCityMap;
   }
 }
@@ -1541,6 +1542,17 @@ struct CityInformation final {
 };
 #endif // CXXBRIDGE1_STRUCT_rust$citymap$CityInformation
 
+#ifndef CXXBRIDGE1_STRUCT_rust$citymap$AutosaveEntry
+#define CXXBRIDGE1_STRUCT_rust$citymap$AutosaveEntry
+struct AutosaveEntry final {
+  ::rust::String filename;
+  ::rust::String game_time;
+  ::std::int64_t modified_unix_seconds CXX_DEFAULT_VALUE(0);
+
+  using IsRelocatable = ::std::true_type;
+};
+#endif // CXXBRIDGE1_STRUCT_rust$citymap$AutosaveEntry
+
 #ifndef CXXBRIDGE1_STRUCT_rust$citymap$RustCityMap
 #define CXXBRIDGE1_STRUCT_rust$citymap$RustCityMap
 struct RustCityMap final : public ::rust::Opaque {
@@ -1617,7 +1629,7 @@ bool monthly_autosave_enabled() noexcept;
 
 ::rust::String autosave_directory() noexcept;
 
-::rust::Vec<::rust::String> autosave_files() noexcept;
+::rust::Vec<::rust::citymap::AutosaveEntry> autosave_files() noexcept;
 } // namespace citymap
 } // namespace rust
 

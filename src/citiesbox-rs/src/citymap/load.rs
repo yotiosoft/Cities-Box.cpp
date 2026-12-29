@@ -177,7 +177,7 @@ fn load_addon_catalog(
     Ok(catalog)
 }
 
-fn xor_bytes(input: &[u8], key: &[u8]) -> Vec<u8> {
+pub(super) fn xor_bytes(input: &[u8], key: &[u8]) -> Vec<u8> {
     input
         .iter()
         .enumerate()

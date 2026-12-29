@@ -414,6 +414,12 @@ pub(crate) mod ffi {
         public_workers: i64,
     }
 
+    struct AutosaveEntry {
+        filename: String,
+        game_time: String,
+        modified_unix_seconds: i64,
+    }
+
     extern "Rust" {
         type RustCityMap;
         fn zone_at(&self, x: i32, y: i32) -> ZoneKind;
@@ -453,7 +459,7 @@ pub(crate) mod ffi {
         fn monthly_autosave_enabled() -> bool;
         fn set_monthly_autosave_enabled(enabled: bool) -> String;
         fn autosave_directory() -> String;
-        fn autosave_files() -> Vec<String>;
+        fn autosave_files() -> Vec<AutosaveEntry>;
         fn use_monthly_autosave(&mut self, enabled: bool);
         fn simulation_step_minutes(&self, minutes: i32) -> i32;
         fn autosave_pending(&self) -> bool;

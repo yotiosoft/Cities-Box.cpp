@@ -7,19 +7,34 @@
 
 #include "TitleMenu.hpp"
 #include <rs-citymap.h>
+#include <ctime>
 
 namespace {
+String localSaveTime(int64_t seconds) {
+	if (seconds < 0) return U"不明";
+	const std::time_t time = static_cast<std::time_t>(seconds);
+	std::tm local{};
+#ifdef _WIN32
+	if (localtime_s(&local, &time) != 0) return U"不明";
+#else
+	if (!localtime_r(&time, &local)) return U"不明";
+#endif
+	char formatted[32]{};
+	if (std::strftime(formatted, sizeof(formatted), "%Y/%m/%d %H:%M:%S", &local) == 0) {
+		return U"不明";
+	}
+	return Unicode::FromUTF8(formatted);
+}
+
 bool selectAutosave(Font& font, String& filePath) {
 	const String directory = Unicode::FromUTF8(std::string(rust::citymap::autosave_directory()));
-	Array<String> files;
+	rust::Vec<rust::citymap::AutosaveEntry> files;
 	size_t first = 0;
 #if SIV3D_PLATFORM(WEB)
 	String selected;
 	int request = specific::readAutosaveStorage(directory);
 #else
-	for (const auto& name : rust::citymap::autosave_files()) {
-		files << Unicode::FromUTF8(std::string(name));
-	}
+	files = rust::citymap::autosave_files();
 #endif
 	String error;
 	while (System::Update()) {
@@ -39,24 +54,28 @@ bool selectAutosave(Font& font, String& filePath) {
 				filePath = directory + U"/" + selected;
 				return true;
 			} else {
-				for (const auto& name : rust::citymap::autosave_files()) {
-					files << Unicode::FromUTF8(std::string(name));
-				}
+				files = rust::citymap::autosave_files();
 			}
 		}
 #endif
 		if (SimpleGUI::Button(U"戻る", Vec2(20, 58))) return false;
 		if (!error.isEmpty()) font(error).draw(20, 101, Palette::Orange);
-		else if (files.isEmpty()) font(U"オートセーブがありません。").draw(20, 101, Palette::White);
+		else if (files.empty()) font(U"オートセーブがありません。").draw(20, 101, Palette::White);
 
-		const size_t pageSize = Max(1, (Scene::Height() - 170) / 42);
+		constexpr int rowHeight = 88;
+		const size_t pageSize = Max(1, (Scene::Height() - 166) / rowHeight);
 		for (size_t i = first; i < files.size() && i - first < pageSize; ++i) {
-			const String& name = files[i];
+			const auto& entry = files[i];
+			const String name = Unicode::FromUTF8(std::string(entry.filename));
+			const String gameTime = entry.game_time.empty() ? U"不明" : Unicode::FromUTF8(std::string(entry.game_time));
+			const int y = 130 + rowHeight * static_cast<int>(i - first);
+			font(U"ゲーム日時  {}"_fmt(gameTime)).draw(28, y + 38, Palette::White);
+			font(U"更新日時  {}"_fmt(localSaveTime(entry.modified_unix_seconds))).draw(28, y + 58, Palette::Silver);
 			const size_t separator = std::u32string_view(name.data(), name.size()).rfind(U"--");
 			constexpr size_t prefixSize = StringView(U"都市_").size();
 			const String label = name.substr(prefixSize, separator - prefixSize)
 				+ U" (" + name.substr(separator + 2, 8) + U")";
-			if (SimpleGUI::Button(label, Vec2(20, 130 + 42 * (i - first)), Max(100, Scene::Width() - 40))) {
+			if (SimpleGUI::Button(label, Vec2(20, y), Max(100, Scene::Width() - 40))) {
 #if SIV3D_PLATFORM(WEB)
 				selected = name;
 				request = specific::readAutosaveStorage(directory, selected);

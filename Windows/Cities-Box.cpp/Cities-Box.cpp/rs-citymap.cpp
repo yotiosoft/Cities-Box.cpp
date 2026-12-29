@@ -985,6 +985,7 @@ namespace rust {
     struct CityStatistics;
     struct MonthlyCityRecord;
     struct CityInformation;
+    struct AutosaveEntry;
     struct RustCityMap;
   }
 }
@@ -1570,6 +1571,17 @@ struct CityInformation final {
 };
 #endif // CXXBRIDGE1_STRUCT_rust$citymap$CityInformation
 
+#ifndef CXXBRIDGE1_STRUCT_rust$citymap$AutosaveEntry
+#define CXXBRIDGE1_STRUCT_rust$citymap$AutosaveEntry
+struct AutosaveEntry final {
+  ::rust::String filename;
+  ::rust::String game_time;
+  ::std::int64_t modified_unix_seconds CXX_DEFAULT_VALUE(0);
+
+  using IsRelocatable = ::std::true_type;
+};
+#endif // CXXBRIDGE1_STRUCT_rust$citymap$AutosaveEntry
+
 #ifndef CXXBRIDGE1_STRUCT_rust$citymap$RustCityMap
 #define CXXBRIDGE1_STRUCT_rust$citymap$RustCityMap
 struct RustCityMap final : public ::rust::Opaque {
@@ -1672,7 +1684,7 @@ void rust$citymap$cxxbridge1$192$set_monthly_autosave_enabled(bool enabled, ::ru
 
 void rust$citymap$cxxbridge1$192$autosave_directory(::rust::String *return$) noexcept;
 
-void rust$citymap$cxxbridge1$192$autosave_files(::rust::Vec<::rust::String> *return$) noexcept;
+void rust$citymap$cxxbridge1$192$autosave_files(::rust::Vec<::rust::citymap::AutosaveEntry> *return$) noexcept;
 
 void rust$citymap$cxxbridge1$192$RustCityMap$use_monthly_autosave(::rust::citymap::RustCityMap &self, bool enabled) noexcept;
 
@@ -1869,8 +1881,8 @@ bool monthly_autosave_enabled() noexcept {
   return ::std::move(return$.value);
 }
 
-::rust::Vec<::rust::String> autosave_files() noexcept {
-  ::rust::MaybeUninit<::rust::Vec<::rust::String>> return$;
+::rust::Vec<::rust::citymap::AutosaveEntry> autosave_files() noexcept {
+  ::rust::MaybeUninit<::rust::Vec<::rust::citymap::AutosaveEntry>> return$;
   rust$citymap$cxxbridge1$192$autosave_files(&return$.value);
   return ::std::move(return$.value);
 }
@@ -2165,6 +2177,15 @@ void cxxbridge1$rust_vec$rust$citymap$ConnectableNetworkEdge$drop(::rust::Vec<::
 void cxxbridge1$rust_vec$rust$citymap$ConnectableNetworkEdge$reserve_total(::rust::Vec<::rust::citymap::ConnectableNetworkEdge> *ptr, ::std::size_t new_cap) noexcept;
 void cxxbridge1$rust_vec$rust$citymap$ConnectableNetworkEdge$set_len(::rust::Vec<::rust::citymap::ConnectableNetworkEdge> *ptr, ::std::size_t len) noexcept;
 void cxxbridge1$rust_vec$rust$citymap$ConnectableNetworkEdge$truncate(::rust::Vec<::rust::citymap::ConnectableNetworkEdge> *ptr, ::std::size_t len) noexcept;
+
+void cxxbridge1$rust_vec$rust$citymap$AutosaveEntry$new(::rust::Vec<::rust::citymap::AutosaveEntry> const *ptr) noexcept;
+void cxxbridge1$rust_vec$rust$citymap$AutosaveEntry$drop(::rust::Vec<::rust::citymap::AutosaveEntry> *ptr) noexcept;
+::std::size_t cxxbridge1$rust_vec$rust$citymap$AutosaveEntry$len(::rust::Vec<::rust::citymap::AutosaveEntry> const *ptr) noexcept;
+::std::size_t cxxbridge1$rust_vec$rust$citymap$AutosaveEntry$capacity(::rust::Vec<::rust::citymap::AutosaveEntry> const *ptr) noexcept;
+::rust::citymap::AutosaveEntry const *cxxbridge1$rust_vec$rust$citymap$AutosaveEntry$data(::rust::Vec<::rust::citymap::AutosaveEntry> const *ptr) noexcept;
+void cxxbridge1$rust_vec$rust$citymap$AutosaveEntry$reserve_total(::rust::Vec<::rust::citymap::AutosaveEntry> *ptr, ::std::size_t new_cap) noexcept;
+void cxxbridge1$rust_vec$rust$citymap$AutosaveEntry$set_len(::rust::Vec<::rust::citymap::AutosaveEntry> *ptr, ::std::size_t len) noexcept;
+void cxxbridge1$rust_vec$rust$citymap$AutosaveEntry$truncate(::rust::Vec<::rust::citymap::AutosaveEntry> *ptr, ::std::size_t len) noexcept;
 
 void cxxbridge1$rust_vec$rust$citymap$TileRateState$new(::rust::Vec<::rust::citymap::TileRateState> const *ptr) noexcept;
 void cxxbridge1$rust_vec$rust$citymap$TileRateState$drop(::rust::Vec<::rust::citymap::TileRateState> *ptr) noexcept;
@@ -2705,6 +2726,38 @@ void Vec<::rust::citymap::ConnectableNetworkEdge>::set_len(::std::size_t len) no
 template <>
 void Vec<::rust::citymap::ConnectableNetworkEdge>::truncate(::std::size_t len) {
   return cxxbridge1$rust_vec$rust$citymap$ConnectableNetworkEdge$truncate(this, len);
+}
+template <>
+Vec<::rust::citymap::AutosaveEntry>::Vec() noexcept {
+  cxxbridge1$rust_vec$rust$citymap$AutosaveEntry$new(this);
+}
+template <>
+void Vec<::rust::citymap::AutosaveEntry>::drop() noexcept {
+  return cxxbridge1$rust_vec$rust$citymap$AutosaveEntry$drop(this);
+}
+template <>
+::std::size_t Vec<::rust::citymap::AutosaveEntry>::size() const noexcept {
+  return cxxbridge1$rust_vec$rust$citymap$AutosaveEntry$len(this);
+}
+template <>
+::std::size_t Vec<::rust::citymap::AutosaveEntry>::capacity() const noexcept {
+  return cxxbridge1$rust_vec$rust$citymap$AutosaveEntry$capacity(this);
+}
+template <>
+::rust::citymap::AutosaveEntry const *Vec<::rust::citymap::AutosaveEntry>::data() const noexcept {
+  return cxxbridge1$rust_vec$rust$citymap$AutosaveEntry$data(this);
+}
+template <>
+void Vec<::rust::citymap::AutosaveEntry>::reserve_total(::std::size_t new_cap) noexcept {
+  return cxxbridge1$rust_vec$rust$citymap$AutosaveEntry$reserve_total(this, new_cap);
+}
+template <>
+void Vec<::rust::citymap::AutosaveEntry>::set_len(::std::size_t len) noexcept {
+  return cxxbridge1$rust_vec$rust$citymap$AutosaveEntry$set_len(this, len);
+}
+template <>
+void Vec<::rust::citymap::AutosaveEntry>::truncate(::std::size_t len) {
+  return cxxbridge1$rust_vec$rust$citymap$AutosaveEntry$truncate(this, len);
 }
 template <>
 Vec<::rust::citymap::TileRateState>::Vec() noexcept {

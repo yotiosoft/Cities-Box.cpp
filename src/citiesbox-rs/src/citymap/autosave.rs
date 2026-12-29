@@ -85,29 +85,107 @@ pub(super) fn autosave_directory() -> String {
     autosave_folder().to_string_lossy().into_owned()
 }
 
-pub(super) fn autosave_files() -> Vec<String> {
-    let mut files: Vec<_> = fs::read_dir(autosave_folder())
+pub(super) fn autosave_files() -> Vec<super::ffi::AutosaveEntry> {
+    list_autosaves(&autosave_folder())
+}
+
+fn list_autosaves(folder: &std::path::Path) -> Vec<super::ffi::AutosaveEntry> {
+    let mut files: Vec<_> = fs::read_dir(folder)
         .into_iter()
         .flatten()
         .filter_map(Result::ok)
         .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
-        .filter_map(|entry| entry.file_name().into_string().ok())
-        .filter(|name| {
-            name.strip_prefix("都市_")
-                .and_then(|name| name.strip_suffix(".cbj"))
-                .and_then(|stem| stem.rsplit_once("--"))
-                .is_some_and(|(_, id)| valid_city_id(id))
+        .filter_map(|entry| {
+            let filename = entry.file_name().into_string().ok()?;
+            let (_, id) = filename
+                .strip_prefix("都市_")?
+                .strip_suffix(".cbj")?
+                .rsplit_once("--")?;
+            if !valid_city_id(id) {
+                return None;
+            }
+            Some(autosave_entry(entry, filename))
         })
         .collect();
-    files.sort();
+    files.sort_by(|a, b| a.filename.cmp(&b.filename));
     files
+}
+
+fn autosave_entry(entry: fs::DirEntry, filename: String) -> super::ffi::AutosaveEntry {
+    #[cfg(target_os = "emscripten")]
+    {
+        #[derive(serde::Deserialize)]
+        struct BrowserMetadata {
+            game_time: String,
+            modified_unix_seconds: i64,
+        }
+        let metadata_path = super::save::sidecar_path(&entry.path(), ".meta");
+        if let Ok(bytes) = fs::read(metadata_path) {
+            if let Ok(metadata) = serde_json::from_slice::<BrowserMetadata>(&bytes) {
+                return super::ffi::AutosaveEntry {
+                    filename,
+                    game_time: metadata.game_time,
+                    modified_unix_seconds: metadata.modified_unix_seconds,
+                };
+            }
+        }
+    }
+    #[cfg(not(target_os = "emscripten"))]
+    let modified_unix_seconds = entry
+        .metadata()
+        .and_then(|meta| meta.modified())
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .and_then(|duration| i64::try_from(duration.as_secs()).ok())
+        .unwrap_or(-1);
+    // Legacy IndexedDB entries contain only bytes. A temporary file's mtime
+    // would show the time the list was opened, so leave it unknown.
+    #[cfg(target_os = "emscripten")]
+    let modified_unix_seconds = -1;
+    let game_time = fs::read(entry.path())
+        .ok()
+        .and_then(|bytes| read_game_time(&bytes))
+        .unwrap_or_default();
+    super::ffi::AutosaveEntry {
+        filename,
+        game_time,
+        modified_unix_seconds,
+    }
+}
+
+fn read_game_time(bytes: &[u8]) -> Option<String> {
+    #[derive(serde::Deserialize)]
+    struct Header {
+        #[serde(rename = "Time")]
+        time: super::TimeJson,
+    }
+
+    let json = super::load::xor_bytes(bytes, b"citiesboxmapdatafilexor");
+    let time = serde_json::from_slice::<Header>(&json).ok()?.time;
+    Some(format_game_time(
+        time.year,
+        time.month,
+        time.date,
+        time.hour,
+        time.minutes,
+    ))
+}
+
+fn format_game_time(year: i32, month: i32, date: i32, hour: i32, minutes: i32) -> String {
+    format!("{year:04}/{month:02}/{date:02} {hour:02}:{minutes:02}")
 }
 
 #[cfg(target_os = "emscripten")]
 unsafe extern "C" {
     fn citiesBoxAutosavePreference(value: i32) -> i32;
-    fn citiesBoxAutosaveWrite(name: *const u8, name_len: usize, data: *const u8, len: usize)
-    -> i32;
+    fn citiesBoxAutosaveWrite(
+        name: *const u8,
+        name_len: usize,
+        data: *const u8,
+        len: usize,
+        game_time: *const u8,
+        game_time_len: usize,
+    ) -> i32;
     fn citiesBoxAutosavePoll(ticket: i32) -> i32;
 }
 
@@ -207,8 +285,18 @@ impl RustCityMap {
 
         #[cfg(target_os = "emscripten")]
         if let Some((month, name, bytes)) = self.take_autosave_data(sync_error) {
+            let time = &self.simulation.time;
+            let game_time =
+                format_game_time(time.year, time.month, time.date, time.hour, time.minutes);
             let ticket = unsafe {
-                citiesBoxAutosaveWrite(name.as_ptr(), name.len(), bytes.as_ptr(), bytes.len())
+                citiesBoxAutosaveWrite(
+                    name.as_ptr(),
+                    name.len(),
+                    bytes.as_ptr(),
+                    bytes.len(),
+                    game_time.as_ptr(),
+                    game_time.len(),
+                )
             };
             if ticket > 0 {
                 self.autosave.writes.push_back((ticket, month));
@@ -373,6 +461,18 @@ mod tests {
             city.finish_autosave_in(&storage.autosaves(), String::new());
             assert!(city.take_autosave_status().contains("保存しました"));
             assert!(city.take_autosave_status().is_empty());
+            let entries = list_autosaves(&storage.autosaves());
+            assert_eq!(entries.len(), 1);
+            assert_eq!(entries[0].filename, city.autosave_filename());
+            assert_eq!(entries[0].game_time, format!("2024/{month:02}/01 00:00"));
+            let modified = fs::metadata(&path).unwrap().modified().unwrap();
+            assert_eq!(
+                entries[0].modified_unix_seconds,
+                modified
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_secs() as i64
+            );
             let loaded = reload(&path);
             let time = &loaded.simulation.time;
             assert_eq!(

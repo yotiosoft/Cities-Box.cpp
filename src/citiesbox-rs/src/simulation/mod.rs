@@ -6,6 +6,7 @@ mod random;
 mod state;
 mod temperature;
 mod time;
+mod time_control;
 
 #[cfg(test)]
 mod test_support;
@@ -17,6 +18,23 @@ pub(crate) use state::normalize_budget;
 pub(crate) use state::normalize_tax;
 
 impl RustCityMap {
+    pub(crate) fn consume_elapsed_time(&mut self, elapsed_ns: u64) -> i32 {
+        self.simulation.time_control.consume_elapsed(elapsed_ns)
+    }
+
+    pub(crate) fn toggle_simulation_pause(&mut self) {
+        self.simulation.time_control.paused = !self.simulation.time_control.paused;
+    }
+
+    pub(crate) fn cycle_simulation_speed(&mut self) {
+        self.simulation.time_control.cycle_speed();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_simulation_speed(&mut self, speed: ffi::SimulationSpeed) {
+        self.simulation.time_control.speed = speed;
+    }
+
     pub(crate) fn simulation_snapshot(&self) -> ffi::SimulationSnapshot {
         self.simulation.snapshot()
     }

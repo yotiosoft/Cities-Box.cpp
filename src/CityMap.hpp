@@ -91,7 +91,9 @@ public:
 	void freeMapAndAddons();
 	
 	// Rust側の都市状態を更新し、表示に必要な値を一括で取得する
-	SimulationSnapshot updateWorld(int minutesDelta, bool& mapChanged);
+	SimulationSnapshot updateWorld(uint64_t elapsedNs, bool& mapChanged);
+	void toggleSimulationPause() { m_rust_core->toggle_simulation_pause(); }
+	void cycleSimulationSpeed() { m_rust_core->cycle_simulation_speed(); }
 	bool setZone(CoordinateStruct coordinate, rust::citymap::ZoneKind zone);
 	static Color zoneColor(rust::citymap::ZoneKind zone);
 	SimulationSnapshot getSimulationSnapshot() {

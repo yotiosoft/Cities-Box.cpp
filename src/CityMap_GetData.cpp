@@ -29,7 +29,12 @@ SimulationSnapshot CityMap::setFinanceSettings(BudgetSettings budget, TaxSetting
 	return m_rust_core->set_finance_settings(budget, tax);
 }
 
-SimulationSnapshot CityMap::updateWorld(int minutesDelta, bool& mapChanged) {
+SimulationSnapshot CityMap::updateWorld(uint64_t elapsedNs, bool& mapChanged) {
+	const int minutesDelta = m_rust_core->consume_elapsed_time(elapsedNs);
+	if (minutesDelta == 0) {
+		return getSimulationSnapshot();
+	}
+
 	rust::Vec<rust::citymap::ResidentialTileState> residentialTiles;
 	rust::Vec<rust::citymap::WorkPlaceTileState> workPlaceTiles;
 	rust::Vec<rust::citymap::SchoolTileState> schoolTiles;

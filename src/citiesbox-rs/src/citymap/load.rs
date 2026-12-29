@@ -797,6 +797,7 @@ impl RustCityMap {
         self.addon_set_name = data.addon_set;
         self.city_name = data.city_name;
         self.mayor_name = data.mayor_name;
+        self.simulation.time_control = Default::default();
         self.simulation.population = data.total_population;
         self.change_weather = data.change_weather;
         self.simulation.temperature = data.temperature;

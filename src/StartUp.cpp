@@ -17,5 +17,6 @@ void loadImages(ImagesStruct& images) {
 	images.load("./data/images/arrows", "arrows", black);
 	images.load("./data/images/pointer", "pointer", black);
 	images.load("./data/images/quarter", "quarter", black);
+	images.load("./data/images/speed", "speed", black);
 	images.load("./data/images/title_menu", "title_menu", black);
 }

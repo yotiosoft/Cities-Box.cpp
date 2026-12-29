@@ -90,6 +90,7 @@ namespace IconFont {
 		Right				= 0xf061,
 		
 		Clock				= 0xf017,
+		History				= 0xf1da,
 		
 		Sunny				= 0xf185,
 		

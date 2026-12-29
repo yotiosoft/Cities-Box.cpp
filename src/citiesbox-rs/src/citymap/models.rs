@@ -11,6 +11,8 @@ pub struct SaveDataJson {
     pub addon_set: String,
     #[serde(rename = "City_Name")]
     pub city_name: String,
+    #[serde(rename = "City_ID", default, skip_serializing_if = "Option::is_none")]
+    pub city_id: Option<String>,
     #[serde(rename = "Mayor_Name")]
     pub mayor_name: String,
     #[serde(rename = "Total_Population")]

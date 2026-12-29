@@ -18,15 +18,31 @@ bool CityMap::saveAs(String saveMapFilePath) {
 }
 
 bool CityMap::save([[maybe_unused]] bool exportToBrowser) {
-	m_last_save_error.clear();
+	if (!m_sync_save_data(m_last_save_error)) return false;
+	const rust::String error = m_rust_core->save_to_file_with_error(m_map_file_path.toUTF8());
+	if (!error.empty()) {
+		m_last_save_error = Unicode::FromUTF8(std::string(error.data(), error.size()));
+		return false;
+	}
+#if SIV3D_PLATFORM(WEB)
+	if (exportToBrowser && !specific::exportSaveData(m_map_file_path)) {
+		m_last_save_error = U"保存データをブラウザへ出力できませんでした。";
+		return false;
+	}
+#endif
+	return true;
+}
+
+bool CityMap::m_sync_save_data(String& error) {
+	error.clear();
 	try {
 	// C++側のObjectが、現在所有しているAddonだけを参照していることを
 	// Rust状態へ書き込む前に確認する。
 	map<int, String> objectAddonNames;
 	for (const auto& [id, object] : m_objects) {
 		if (object == nullptr || object->getAddonP() == nullptr) {
-			m_last_save_error = U"ObjectID {} のアドオン参照が無効です。"_fmt(id);
-			UnitaryTools::debugLog(U"save error: " + m_last_save_error);
+			error = U"ObjectID {} のアドオン参照が無効です。"_fmt(id);
+			UnitaryTools::debugLog(U"save error: " + error);
 			return false;
 		}
 
@@ -34,8 +50,8 @@ bool CityMap::save([[maybe_unused]] bool exportToBrowser) {
 		const auto addonIt = std::find_if(m_addons.begin(), m_addons.end(),
 			[addon](const auto& entry) { return entry.second == addon; });
 		if (addonIt == m_addons.end()) {
-			m_last_save_error = U"ObjectID {} が現在のアドオンセットにないアドオンを参照しています。"_fmt(id);
-			UnitaryTools::debugLog(U"save error: " + m_last_save_error);
+			error = U"ObjectID {} が現在のアドオンセットにないアドオンを参照しています。"_fmt(id);
+			UnitaryTools::debugLog(U"save error: " + error);
 			return false;
 		}
 		objectAddonNames[id] = addonIt->first;
@@ -143,24 +159,12 @@ bool CityMap::save([[maybe_unused]] bool exportToBrowser) {
         }
     }
 
-    // 6. 保存実行
-    const rust::String error = m_rust_core->save_to_file_with_error(m_map_file_path.toUTF8());
-	if (!error.empty()) {
-		m_last_save_error = Unicode::FromUTF8(std::string(error.data(), error.size()));
-		return false;
-	}
-#if SIV3D_PLATFORM(WEB)
-	if (exportToBrowser && !specific::exportSaveData(m_map_file_path)) {
-		m_last_save_error = U"保存データをブラウザへ出力できませんでした。";
-		return false;
-	}
-#endif
 	return true;
 
 	} catch (const std::exception& exception) {
-		m_last_save_error = U"保存処理中にエラーが発生しました: {}"_fmt(Unicode::FromUTF8(exception.what()));
+		error = U"保存処理中にエラーが発生しました: {}"_fmt(Unicode::FromUTF8(exception.what()));
 	} catch (...) {
-		m_last_save_error = U"保存処理中に不明なエラーが発生しました。";
+		error = U"保存処理中に不明なエラーが発生しました。";
 	}
 	return false;
 }

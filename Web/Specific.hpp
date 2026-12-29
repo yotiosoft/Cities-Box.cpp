@@ -36,6 +36,8 @@ namespace specific {
 	bool openSaveData(String& file_path);
 	bool selectSaveDataDestination(String& file_path, const String& suggested_file_name);
 	bool exportSaveData(const String& file_path);
+	int readAutosaveStorage(const String& directory, const String& filename = U"");
+	int pollAutosaveStorage(int ticket);
 	
 	const String SaveDataFilePath = U"./data/maps/";
 }

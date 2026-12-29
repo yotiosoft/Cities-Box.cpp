@@ -5,12 +5,16 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
+mod autosave;
 mod build;
 mod connectable;
 mod load;
 mod models;
 mod network;
 mod rates;
+use autosave::{
+    autosave_directory, autosave_files, monthly_autosave_enabled, set_monthly_autosave_enabled,
+};
 mod save;
 mod state;
 mod zoning;
@@ -237,6 +241,7 @@ pub(crate) mod ffi {
     }
 
     struct SimulationUpdate {
+        consumed_minutes: i32,
         snapshot: SimulationSnapshot,
         residential_tiles: Vec<ResidentialTileState>,
         work_place_tiles: Vec<WorkPlaceTileState>,
@@ -409,6 +414,12 @@ pub(crate) mod ffi {
         public_workers: i64,
     }
 
+    struct AutosaveEntry {
+        filename: String,
+        game_time: String,
+        modified_unix_seconds: i64,
+    }
+
     extern "Rust" {
         type RustCityMap;
         fn zone_at(&self, x: i32, y: i32) -> ZoneKind;
@@ -445,6 +456,15 @@ pub(crate) mod ffi {
         // セーブデータを一括で読み込み、C++側の構築成功後にRust状態へ反映する
         fn load_city_map(&mut self, path: String) -> LoadCityResult;
         fn commit_loaded_city_map(&mut self) -> bool;
+        fn monthly_autosave_enabled() -> bool;
+        fn set_monthly_autosave_enabled(enabled: bool) -> String;
+        fn autosave_directory() -> String;
+        fn autosave_files() -> Vec<AutosaveEntry>;
+        fn use_monthly_autosave(&mut self, enabled: bool);
+        fn simulation_step_minutes(&self, minutes: i32) -> i32;
+        fn autosave_pending(&self) -> bool;
+        fn finish_monthly_autosave(&mut self, sync_error: String);
+        fn take_autosave_status(&mut self) -> String;
 
         // オブジェクトの登録
         fn clear_objects(&mut self);
@@ -625,6 +645,8 @@ pub struct RustCityMap {
     pub tiles: Vec<Vec<RustTile>>,
 
     pending_load: Option<SaveDataJson>,
+    city_id: String,
+    pub(crate) autosave: autosave::MonthlyAutosave,
 
     // 保存形式とは独立した、実行中の接続ネットワーク状態
     connectable_network: network::ConnectableNetwork,
@@ -650,6 +672,8 @@ fn new_city_map() -> Box<RustCityMap> {
         objects: HashMap::new(),
         tiles: Vec::new(),
         pending_load: None,
+        city_id: autosave::new_city_id(),
+        autosave: Default::default(),
         connectable_network: network::ConnectableNetwork::default(),
     })
 }

@@ -160,6 +160,13 @@ void Menu::releaseBeforeButton(MenuMode::Type beforeSelectedButton) {
 	}
 }
 
+bool Menu::settingsRequested() {
+	auto& button = m_button.at(U"setting");
+	if (!button.pushRelative(m_position)) return false;
+	button.release();
+	return true;
+}
+
 void Menu::getSelectedAddon() {
 	
 }
@@ -563,7 +570,14 @@ CBAddon* Menu::draw(bool& needUpdate, SimulationSnapshot& simulation, double& ma
 			saveSucceeded = m_map->saveAs(savePath);
 		}
 #else
-		saveSucceeded = m_map->save();
+		if (m_map->getMapFilePath().isEmpty()) {
+			const Array<FileFilter> filters = { { U"セーブデータ", { U"cbj" } } };
+			if (const auto selected = Dialog::SaveFile(filters, specific::SaveDataFilePath)) {
+				saveSucceeded = m_map->saveAs(*selected);
+			}
+		} else {
+			saveSucceeded = m_map->save();
+		}
 #endif
 		if (!saveSucceeded) {
 			UnitaryTools::showErrorMessage(U"マップの保存に失敗しました。", m_map->getLastSaveError());

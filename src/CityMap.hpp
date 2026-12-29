@@ -36,9 +36,11 @@ public:
 	{}
 
 	// マップの読み込み
-	bool load(String loadMapFilePath);
+	bool load(String loadMapFilePath, bool restoreAutosave = false);
 	bool create(String mapFilePath, String cityName, Size mapSize);
 	const String& getLastLoadError() const { return m_last_load_error; }
+	void useMonthlyAutosave(bool enabled) { m_rust_core->use_monthly_autosave(enabled); }
+	String takeAutosaveStatus() { return Unicode::FromUTF8(std::string(m_rust_core->take_autosave_status())); }
 	const String& getLastSaveError() const { return m_last_save_error; }
 	const String& getLastBuildError() const { return m_last_build_error; }
 	const String& getMapFilePath() const { return m_map_file_path; }
@@ -190,6 +192,8 @@ private:
 	
 	String m_map_file_path;
 	String m_last_load_error;
+	int m_update_world_step(int remaining, bool& mapChanged);
+	bool m_sync_save_data(String& error);
 	String m_last_save_error;
 	String m_last_build_error;
 	

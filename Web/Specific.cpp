@@ -10,6 +10,154 @@
 #include "Specific.hpp"
 #include <emscripten.h>
 
+EM_JS(void, initAutosaveStorage, (), {
+	if (Module.citiesBoxAutosaveStorage) return;
+	const storage = {
+		next: 1,
+		results: new Map(),
+		tail: Promise.resolve(),
+		run(operation) {
+			const ticket = this.next++;
+			this.results.set(ticket, 0);
+			this.tail = this.tail.then(operation).then(
+				() => this.results.set(ticket, 1),
+				() => this.results.set(ticket, -1));
+			return ticket;
+		},
+		open() {
+			return new Promise((resolve, reject) => {
+				const request = indexedDB.open("CitiesBox", 1);
+				request.onupgradeneeded = () => request.result.createObjectStore("autosaves");
+				request.onsuccess = () => resolve(request.result);
+				request.onerror = () => reject(request.error);
+				request.onblocked = () => {
+					request.onsuccess = () => request.result.close();
+					reject(new Error("Autosave database is blocked"));
+				};
+			});
+		},
+		async transaction(mode, operation) {
+			const db = await this.open();
+			try {
+				await new Promise((resolve, reject) => {
+					const transaction = db.transaction("autosaves", mode);
+					transaction.oncomplete = resolve;
+					transaction.onabort = () => reject(transaction.error);
+					try {
+						operation(transaction.objectStore("autosaves"));
+					} catch (error) {
+						transaction.abort();
+						reject(error);
+					}
+				});
+			} finally {
+				db.close();
+			}
+		}
+	};
+	Module.citiesBoxAutosaveStorage = storage;
+});
+
+extern "C" {
+EM_JS(int, citiesBoxAutosavePreference, (int value), {
+	try {
+		const key = "CitiesBox.monthlyAutosave";
+		if (value < 0) return localStorage.getItem(key) === "1" ? 1 : 0;
+		localStorage.setItem(key, String(value));
+		return value;
+	} catch (error) {
+		return -1;
+	}
+});
+
+EM_JS(int, queueAutosaveWrite, (const char* name, size_t nameLen, const uint8_t* data, size_t len,
+	const char* gameTime, size_t gameTimeLen), {
+	try {
+		const key = new TextDecoder().decode(HEAPU8.subarray(name, name + nameLen));
+		const bytes = HEAPU8.slice(data, data + len);
+		const game_time = new TextDecoder().decode(HEAPU8.subarray(gameTime, gameTime + gameTimeLen));
+		const storage = Module.citiesBoxAutosaveStorage;
+		return storage.run(() => storage.transaction("readwrite", store => {
+			const previous = store.get(key);
+			previous.onsuccess = () => {
+				if (previous.result !== undefined) store.put(previous.result, key + ".bak");
+				store.put(bytes, key);
+				store.put({ game_time, modified_unix_seconds: Math.floor(Date.now() / 1000) }, key + ".meta");
+			};
+		}));
+	} catch (error) {
+		return -1;
+	}
+});
+
+int citiesBoxAutosaveWrite(const char* name, size_t nameLen, const uint8_t* data, size_t len,
+	const char* gameTime, size_t gameTimeLen) {
+	initAutosaveStorage();
+	return queueAutosaveWrite(name, nameLen, data, len, gameTime, gameTimeLen);
+}
+
+EM_JS(int, citiesBoxAutosavePoll, (int ticket), {
+	const storage = Module.citiesBoxAutosaveStorage;
+	const result = storage.results.get(ticket);
+	if (result !== 0) storage.results.delete(ticket);
+	return result === undefined ? -1 : result;
+});
+}
+
+EM_JS(int, queueAutosaveRead, (const char* directory, const char* filename), {
+	const folder = UTF8ToString(directory);
+	const key = filename ? UTF8ToString(filename) : null;
+	const storage = Module.citiesBoxAutosaveStorage;
+	return storage.run(async () => {
+		FS.mkdirTree(folder);
+		if (key !== null) {
+			let bytes;
+			await storage.transaction("readonly", store => {
+				const request = store.get(key);
+				request.onsuccess = () => { bytes = request.result; };
+			});
+			if (!(bytes instanceof Uint8Array)) throw new Error("Autosave missing");
+			FS.writeFile(folder + "/" + key, bytes);
+			return;
+		}
+		for (const name of FS.readdir(folder)) {
+			if (name !== "." && name !== "..") FS.unlink(folder + "/" + name);
+		}
+		await storage.transaction("readonly", store => {
+			const keys = store.getAllKeys();
+			keys.onsuccess = () => {
+				for (const name of keys.result) {
+					if (typeof name !== "string" || !name.endsWith(".cbj") || name.includes("/")) continue;
+					const path = folder + "/" + name;
+					const metadata = store.get(name + ".meta");
+					metadata.onsuccess = () => {
+						if (metadata.result !== undefined) {
+							FS.writeFile(path, new Uint8Array(0));
+							FS.writeFile(path + ".meta", JSON.stringify(metadata.result));
+						} else {
+							// Older entries have no metadata. Let Rust read the game time from the CBJ.
+							const legacy = store.get(name);
+							legacy.onsuccess = () => {
+								if (legacy.result instanceof Uint8Array) FS.writeFile(path, legacy.result);
+							};
+						}
+					};
+				}
+			};
+		});
+	});
+});
+
+int specific::readAutosaveStorage(const String& directory, const String& filename) {
+	initAutosaveStorage();
+	return queueAutosaveRead(directory.toUTF8().c_str(),
+		filename.isEmpty() ? nullptr : filename.toUTF8().c_str());
+}
+
+int specific::pollAutosaveStorage(int ticket) {
+	return citiesBoxAutosavePoll(ticket);
+}
+
 EM_JS(int, citiesBoxMapEdgeTouchDirection, (int sceneWidth, int mapBottom,
 	double sceneOriginX, double sceneOriginY, double sceneUnitsPerPixel,
 	int popupX, int popupY, int popupWidth, int popupHeight,

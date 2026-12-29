@@ -63,9 +63,10 @@ void CitiesBox() {
 	// タイトルメニュー画面
 	String mapFilePath;
 	bool createMap = false;
+	bool restoreAutosave = false;
 	String cityName;
 	Size newMapSize{ 100, 100 };
-	pair<bool, GeneralSetting> title_menu_ret = titleMenu(images, font16, mapFilePath, createMap, cityName, newMapSize);
+	pair<bool, GeneralSetting> title_menu_ret = titleMenu(images, font16, mapFilePath, createMap, restoreAutosave, cityName, newMapSize);
 	if (!title_menu_ret.first) {
 		return;				// タイトル画面でウィンドウを閉じたらプログラム終了
 	}
@@ -74,11 +75,15 @@ void CitiesBox() {
 	
 	// マップとアドオンの読み込み
 	CityMap map;
-	if (!(createMap ? map.create(mapFilePath, cityName, newMapSize) : map.load(mapFilePath))) {
+	if (!(createMap ? map.create(mapFilePath, cityName, newMapSize) : map.load(mapFilePath, restoreAutosave))) {
 		UnitaryTools::showErrorMessage(U"マップの読み込みに失敗しました。", map.getLastLoadError());
 		return;
 	}
 	
+	map.useMonthlyAutosave(rust::citymap::monthly_autosave_enabled());
+	String autosaveStatus;
+	double autosaveStatusUntil = 0.0;
+
 	// カメラの初期位置
 	CameraStruct camera;
 	camera.position = PositionStruct{-Scene::Width()/2+64/2, -150};
@@ -236,6 +241,15 @@ void CitiesBox() {
 		
 		// このフレームまでの経過時間を、速度や一時停止の操作より先に反映する。
 		simulation = map.updateWorld(elapsedNs, updateMap);
+		if (const String status = map.takeAutosaveStatus(); !status.isEmpty()) {
+			autosaveStatus = status;
+			autosaveStatusUntil = Scene::Time() + 10.0;
+		}
+		if (Scene::Time() < autosaveStatusUntil) {
+			const Rect area(10, 48, Max(1, Scene::Width() - 20), 38);
+			area.draw(Color(25, 30, 35, 235));
+			font12(autosaveStatus).draw(RectF(area.stretched(-5)), Palette::White);
+		}
 		time = simulation.time;
 		const Rect speedButton(timeControls.x, timeControls.y, speedButtonWidth, timeControls.h);
 		const Rect pauseButton(speedButton.x + speedButton.w, timeControls.y, pauseButtonWidth, timeControls.h);
@@ -267,6 +281,13 @@ void CitiesBox() {
 		// メニュー及びアドオン選択メニューの表示
 		// アドオンが選択されたら、選択されたアドオンのポインタを返す
 		selectedAddon = menu.draw(updateMap, simulation, camera.zoom);
+		if (menu.settingsRequested()) {
+			general_setting.screen(font16);
+			map.useMonthlyAutosave(rust::citymap::monthly_autosave_enabled());
+			lastFrame = nowInNanoseconds();
+			updateMap = true;
+			continue;
+		}
 		menu.addonMenu();
 		if (menu.bgmMenu()) {
 			updateMap = true;

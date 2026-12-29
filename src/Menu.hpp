@@ -52,6 +52,7 @@ public:
 	void update(const SimulationSnapshot& simulation, double mapZoom);
 	CBAddon* draw(bool& needUpdate, SimulationSnapshot& simulation, double& mapZoom);
 	
+	bool settingsRequested();
 	void addonMenu();
 	
 	bool rateMenu();

@@ -8,6 +8,29 @@
 //
 
 #include "CitiesBox.hpp"
+#include <chrono>
+
+namespace {
+	using SimulationSpeed = rust::citymap::SimulationSpeed;
+	constexpr int speedButtonWidth = 86;
+	constexpr int pauseButtonWidth = 44;
+	constexpr int timeControlsWidth = speedButtonWidth + pauseButtonWidth;
+
+	const char* speedIcon(SimulationSpeed speed) {
+		switch (speed) {
+		case SimulationSpeed::Slow: return "slow";
+		case SimulationSpeed::Fast: return "fast";
+		case SimulationSpeed::VeryFast: return "very_fast";
+		case SimulationSpeed::Maximum: return "very_very_fast";
+		default: return "normal";
+		}
+	}
+
+	void drawTimeButton(const Rect& rect, bool selected = false) {
+		rect.stretched(-1).rounded(4).draw(selected ? Color(33, 111, 115)
+			: rect.mouseOver() ? Color(65, 80, 92) : Color(26, 35, 44));
+	}
+}
 
 void CitiesBox() {
 	Window::SetTitle(TITLE);
@@ -26,6 +49,7 @@ void CitiesBox() {
 	// 画像の読み込み
 	ImagesStruct images;
 	loadImages(images);
+	const auto& speedImages = images.images.at("speed");
 	
 	// サウンドファイルの読み込み
 	Sound bgm;
@@ -92,7 +116,8 @@ void CitiesBox() {
 	TextEditState buildingNameInput;
 	constexpr int overviewWidth = 280;
 	constexpr int overviewHeight = 200;
-	Vec2 overviewPosition{ 10, 65 };
+	constexpr int overviewTop = 90;
+	Vec2 overviewPosition{ 10, overviewTop };
 	CoordinateStruct overviewCoordinate{ -1, -1 };
 	
 	// Rust側の都市状態（表示用スナップショット）
@@ -112,8 +137,16 @@ void CitiesBox() {
 	// ライブラリ側のWindows版でウィンドウのリサイズ後にカーソルがもとに戻らないバグに対する応急措置
 	Vec2 before_cursor_pos = Cursor::Pos();
 	bool changed_cursor_style = true;
+	const auto nowInNanoseconds = [] {
+		return std::chrono::time_point_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now());
+	};
+	auto lastFrame = nowInNanoseconds();
+	bool timeControlsCaptured = false;
 	
 	while (System::Update()) {
+		const auto frame = nowInNanoseconds();
+		const auto elapsedNs = (frame - lastFrame).count();
+		lastFrame = frame;
 		// ウィンドウサイズが変更されたら再描画
 		if (before_window_size != Scene::Size()) {
 			Size new_size = Scene::Size();
@@ -131,10 +164,20 @@ void CitiesBox() {
 			updateMap = true;
 		}
 
+		const Rect timeControls(Max(0, Scene::Width() - timeControlsWidth - 10), 42, timeControlsWidth, 42);
+		const bool overTimeControls = timeControls.mouseOver() && !menu.isPointerOverPopup();
+		if (MouseL.down()) {
+			timeControlsCaptured = overTimeControls;
+		}
+		else if (!MouseL.pressed()) {
+			timeControlsCaptured = false;
+		}
+		const bool blockMapPointer = overTimeControls || timeControlsCaptured;
+
 		// カメラの操作
 		Point touchPan{0, 0};
 #if SIV3D_PLATFORM(WEB)
-		touchPan = specific::mapEdgeTouchDirection(menu.mapAreaBottom(), menu.activePopupRect());
+		touchPan = specific::mapEdgeTouchDirection(menu.mapAreaBottom(), menu.activePopupRect(), timeControls);
 #endif
 		if (!editingBuildingName && (KeyLeft.pressed() || touchPan.x < 0)) {
 			camera.position.x -= 20 * Max(1, -touchPan.x);
@@ -191,10 +234,27 @@ void CitiesBox() {
 		// バッファを描画
 		bufferTexture.draw(0, 0);
 		
-		// 時間を進ませる
-		// 日付が変わる時、需要度も更新する
-		simulation = map.updateWorld(1, updateMap);
+		// このフレームまでの経過時間を、速度や一時停止の操作より先に反映する。
+		simulation = map.updateWorld(elapsedNs, updateMap);
 		time = simulation.time;
+		const Rect speedButton(timeControls.x, timeControls.y, speedButtonWidth, timeControls.h);
+		const Rect pauseButton(speedButton.x + speedButton.w, timeControls.y, pauseButtonWidth, timeControls.h);
+		if (overTimeControls && speedButton.leftClicked()) {
+			map.cycleSimulationSpeed();
+			simulation = map.getSimulationSnapshot();
+		}
+		else if (overTimeControls && pauseButton.leftClicked()) {
+			map.toggleSimulationPause();
+			simulation = map.getSimulationSnapshot();
+		}
+		drawTimeButton(speedButton);
+		drawTimeButton(pauseButton, simulation.paused);
+		const auto speed = simulation.speed;
+		const String speedLabel = speed == SimulationSpeed::Slow ? U"¼×"
+			: U"{}×"_fmt(static_cast<int>(speed) / static_cast<int>(SimulationSpeed::Normal));
+		speedImages.at(speedIcon(speed)).texture.drawAt(speedButton.x + 22, speedButton.center().y);
+		font12(speedLabel).drawAt(speedButton.x + 62, speedButton.center().y, Palette::White);
+		speedImages.at("pause").texture(0, simulation.paused ? 32 : 0, 32, 32).drawAt(pauseButton.center());
 		menu.update(simulation, camera.zoom);
 		
 		// Details Barの表示
@@ -214,7 +274,7 @@ void CitiesBox() {
 		const bool overPopup = menu.isPointerOverPopup();
 		if (MouseL.down()) popupPress = overPopup;
 		const auto zone = menu.selectedZone();
-		if (MouseL.down() && selectedAddon == nullptr && !zone && !overPopup && cursor.position.y < Scene::Height() - UIConfig::MenuBarHeight) {
+		if (MouseL.down() && !blockMapPointer && selectedAddon == nullptr && !zone && !overPopup && cursor.position.y < Scene::Height() - UIConfig::MenuBarHeight) {
 			const Rect panel(static_cast<int>(overviewPosition.x), static_cast<int>(overviewPosition.y), overviewWidth, overviewHeight);
 			if (!showBuildingOverview || !panel.mouseOver()) {
 				showBuildingOverview = map.getBuildingOverview(cursor.coordinate, buildingOverview);
@@ -227,7 +287,7 @@ void CitiesBox() {
 		
 		//font16(U"{:04d}"_fmt(time.year)+U"/"+U"{:02d}"_fmt(time.month)+U"/"+U"{:02d}"_fmt(time.date)+U" "+U"{:02d}"_fmt(time.hour)+U":"+U"{:02d}"_fmt(time.minutes)).draw(230, Scene::Height()-25-3);
 		
-		const bool overZoneMap = !overPopup && cursor.position.y < menu.mapAreaBottom();
+		const bool overZoneMap = !blockMapPointer && !overPopup && cursor.position.y < menu.mapAreaBottom();
 		if (MouseL.down()) {
 			paintingZone = zone.has_value() && overZoneMap;
 			lastZoneTile.reset();
@@ -262,7 +322,7 @@ void CitiesBox() {
 		}
 
 		// マップ上でクリックされたらアドオンを設置
-		if (selectedAddon != nullptr && MouseL.pressed() && !popupPress && !overPopup
+		if (selectedAddon != nullptr && MouseL.pressed() && !blockMapPointer && !popupPress && !overPopup
 			&& cursor.position.y <= Scene::Height()-UIConfig::MenuBarHeight-80) {
 			// 除去モードなら除去
 			if (selectedAddon->isInCategories(CategoryID::Tile)) {
@@ -308,7 +368,7 @@ void CitiesBox() {
 			overviewPosition = Vec2{
 				Clamp(anchor.x - overviewWidth / 2, 8.0, static_cast<double>(Max(8, Scene::Width() - overviewWidth - 8))),
 				Clamp(anchor.y >= overviewHeight + 112 ? anchor.y - overviewHeight - 42 : anchor.y + 42,
-					65.0, static_cast<double>(Max(65, Scene::Height() - overviewHeight - 60)))
+					static_cast<double>(overviewTop), static_cast<double>(Max(overviewTop, Scene::Height() - overviewHeight - 60)))
 			};
 			const int x = static_cast<int>(overviewPosition.x);
 			const int y = static_cast<int>(overviewPosition.y);

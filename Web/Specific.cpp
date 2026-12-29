@@ -12,7 +12,8 @@
 
 EM_JS(int, citiesBoxMapEdgeTouchDirection, (int sceneWidth, int mapBottom,
 	double sceneOriginX, double sceneOriginY, double sceneUnitsPerPixel,
-	int popupX, int popupY, int popupWidth, int popupHeight), {
+	int popupX, int popupY, int popupWidth, int popupHeight,
+	int controlsX, int controlsY, int controlsWidth, int controlsHeight), {
 	if (!Module.citiesBoxMapEdgeTouch) {
 		const canvas = Module["canvas"];
 		let updateDirection;
@@ -188,6 +189,7 @@ EM_JS(int, citiesBoxMapEdgeTouchDirection, (int sceneWidth, int mapBottom,
 		const y = (touch.clientY - bounds.top) * unitsY + sceneOriginY;
 		if (x < 0 || x >= sceneWidth || y < 0 || y >= mapBottom) return 0;
 		if (x >= popupX && x < popupX + popupWidth && y >= popupY && y < popupY + popupHeight) return 0;
+		if (x >= controlsX && x < controlsX + controlsWidth && y >= controlsY && y < controlsY + controlsHeight) return 0;
 
 		const edgeWidth = Math.min(32 * unitsX, sceneWidth / 4);
 		const edgeHeight = Math.min(32 * unitsY, mapBottom / 4);
@@ -222,20 +224,24 @@ EM_JS(int, citiesBoxMapEdgeTouchDirection, (int sceneWidth, int mapBottom,
 		return positions.map((position) => {
 			const x = position.x;
 			const y = position.y;
-			const overlapsPopup = popupWidth > 0 && x < toClientX(popupX + popupWidth)
-				&& x + size > toClientX(popupX) && y < toClientY(popupY + popupHeight)
-				&& y + size > toClientY(popupY);
-			return overlapsPopup ? null : { x: Math.round(x), y: Math.round(y) };
+			const overlaps = (rectX, rectY, width, height) =>
+				width > 0 && height > 0 && x < toClientX(rectX + width)
+				&& x + size > toClientX(rectX) && y < toClientY(rectY + height)
+				&& y + size > toClientY(rectY);
+			if (overlaps(popupX, popupY, popupWidth, popupHeight)
+				|| overlaps(controlsX, controlsY, controlsWidth, controlsHeight)) return null;
+			return { x: Math.round(x), y: Math.round(y) };
 		});
 	};
 	return Module.citiesBoxMapEdgeTouch(getDirection, getLayout);
 });
 
-Point specific::mapEdgeTouchDirection(int mapBottom, const Rect& popup) {
+Point specific::mapEdgeTouchDirection(int mapBottom, const Rect& popup, const Rect& timeControls) {
 	const Vec2 origin = Scene::ClientToScene(Vec2{0, 0});
 	const double unitsPerPixel = Scene::ClientToScene(Vec2{1, 0}).x - origin.x;
 	const int direction = citiesBoxMapEdgeTouchDirection(Scene::Width(), mapBottom,
-		origin.x, origin.y, unitsPerPixel, popup.x, popup.y, popup.w, popup.h);
+		origin.x, origin.y, unitsPerPixel, popup.x, popup.y, popup.w, popup.h,
+		timeControls.x, timeControls.y, timeControls.w, timeControls.h);
 	const int step = (direction & 16) ? 3 : 1;
 	return Point{ (((direction & 2) != 0) - ((direction & 1) != 0)) * step,
 		(((direction & 8) != 0) - ((direction & 4) != 0)) * step };

@@ -924,6 +924,7 @@ namespace rust {
     struct ConnectableNetworkAnalysis;
     struct TimeStruct;
     struct RCOIFstruct;
+    enum class SimulationSpeed : ::std::uint8_t;
     struct SimulationSnapshot;
     struct BudgetSettings;
     struct TaxSettings;
@@ -1094,9 +1095,22 @@ struct RCOIFstruct final {
 };
 #endif // CXXBRIDGE1_STRUCT_rust$citymap$RCOIFstruct
 
+#ifndef CXXBRIDGE1_ENUM_rust$citymap$SimulationSpeed
+#define CXXBRIDGE1_ENUM_rust$citymap$SimulationSpeed
+enum class SimulationSpeed : ::std::uint8_t {
+  Slow = 1,
+  Normal = 4,
+  Fast = 8,
+  VeryFast = 12,
+  Maximum = 40,
+};
+#endif // CXXBRIDGE1_ENUM_rust$citymap$SimulationSpeed
+
 #ifndef CXXBRIDGE1_STRUCT_rust$citymap$SimulationSnapshot
 #define CXXBRIDGE1_STRUCT_rust$citymap$SimulationSnapshot
 struct SimulationSnapshot final {
+  bool paused CXX_DEFAULT_VALUE(false);
+  ::rust::citymap::SimulationSpeed speed;
   ::rust::citymap::TimeStruct time;
   ::std::int32_t population CXX_DEFAULT_VALUE(0);
   ::std::int32_t money CXX_DEFAULT_VALUE(0);
@@ -1549,6 +1563,9 @@ struct RustCityMap final : public ::rust::Opaque {
   void add_tile_work_place(::std::int32_t x, ::std::int32_t y, ::std::int32_t kind, ::std::int32_t serial_number) noexcept;
   void add_tile_school(::std::int32_t x, ::std::int32_t y, ::std::int32_t kind, ::std::int32_t serial_number) noexcept;
   ::rust::citymap::SimulationSnapshot simulation_snapshot() const noexcept;
+  ::std::int32_t consume_elapsed_time(::std::uint64_t elapsed_ns) noexcept;
+  void toggle_simulation_pause() noexcept;
+  void cycle_simulation_speed() noexcept;
   ::rust::citymap::CityInformation city_information(::rust::Slice<::rust::citymap::ResidentialTileState const> residential_tiles, ::rust::Slice<::rust::citymap::WorkPlaceTileState const> work_place_tiles, ::rust::Slice<::rust::citymap::DemandTileState const> demand_tiles) const noexcept;
   ::std::uint64_t monthly_history_revision() const noexcept;
   ::rust::Vec<::rust::citymap::MonthlyCityRecord> monthly_history() const noexcept;

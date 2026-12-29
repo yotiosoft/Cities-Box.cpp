@@ -113,8 +113,19 @@ pub(crate) mod ffi {
         farm: f64,
     }
 
+    #[repr(u8)]
+    enum SimulationSpeed {
+        Slow = 1,
+        Normal = 4,
+        Fast = 8,
+        VeryFast = 12,
+        Maximum = 40,
+    }
+
     #[derive(Clone)]
     struct SimulationSnapshot {
+        paused: bool,
+        speed: SimulationSpeed,
         time: TimeStruct,
         population: i32,
         money: i32,
@@ -481,6 +492,9 @@ pub(crate) mod ffi {
 
         // シミュレーション状態の取得と更新
         fn simulation_snapshot(&self) -> SimulationSnapshot;
+        fn consume_elapsed_time(&mut self, elapsed_ns: u64) -> i32;
+        fn toggle_simulation_pause(&mut self);
+        fn cycle_simulation_speed(&mut self);
         fn city_information(
             &self,
             residential_tiles: &[ResidentialTileState],
@@ -1310,12 +1324,21 @@ mod tests {
             Vec::new(),
             ffi::ZoningInputs::default(),
         );
+        updated.set_simulation_speed(ffi::SimulationSpeed::Maximum);
+        updated.toggle_simulation_pause();
+        assert_eq!(updated.consume_elapsed_time(1_000_000_000), 0);
         assert!(updated.save_to_file(second_path.to_string_lossy().into_owned()));
 
         let mut reloaded = new_city_map();
+        reloaded.set_simulation_speed(ffi::SimulationSpeed::Slow);
+        assert_eq!(reloaded.consume_elapsed_time(79_999_999), 0);
+        reloaded.toggle_simulation_pause();
         let reload = reloaded.load_city_map(second_path.to_string_lossy().into_owned());
         assert!(reload.success, "{}", reload.error_message);
         assert!(reloaded.commit_loaded_city_map());
+        assert!(!reloaded.simulation_snapshot().paused);
+        assert!(reloaded.simulation_snapshot().speed == ffi::SimulationSpeed::Normal);
+        assert_eq!(reloaded.consume_elapsed_time(1), 0);
         let saved: SaveDataJson = serde_json::from_str(&reloaded.generate_save_json()).unwrap();
 
         assert_eq!(

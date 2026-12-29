@@ -667,6 +667,13 @@ fn read_and_normalize_map(
         .map_err(|error| format!("セーブデータの構造が不正です: {error}"))?;
     validate_save_data(&data, &catalog)?;
     normalize_legacy_reservations(&mut data);
+    if !data
+        .city_id
+        .as_deref()
+        .is_some_and(super::autosave::valid_city_id)
+    {
+        data.city_id = Some(super::autosave::legacy_city_id(path, &encrypted));
+    }
     Ok((data, catalog))
 }
 
@@ -796,6 +803,11 @@ impl RustCityMap {
         self.version = data.version;
         self.addon_set_name = data.addon_set;
         self.city_name = data.city_name;
+        self.city_id = data
+            .city_id
+            .filter(|id| super::autosave::valid_city_id(id))
+            .unwrap_or_else(super::autosave::new_city_id);
+        self.autosave.reset_city();
         self.mayor_name = data.mayor_name;
         self.simulation.time_control = Default::default();
         self.simulation.population = data.total_population;

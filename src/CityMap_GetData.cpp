@@ -129,11 +129,23 @@ void CityMap::m_collect_simulation_tiles(
 }
 
 SimulationSnapshot CityMap::updateWorld(uint64_t elapsedNs, bool& mapChanged) {
-	const int minutesDelta = m_rust_core->consume_elapsed_time(elapsedNs);
-	if (minutesDelta == 0) {
-		return getSimulationSnapshot();
+	int remaining = m_rust_core->consume_elapsed_time(elapsedNs);
+	while (remaining > 0) {
+		const int minutes = m_update_world_step(remaining, mapChanged);
+		if (minutes <= 0) break;
+		remaining -= minutes;
+		if (m_rust_core->autosave_pending()) {
+			String error;
+			m_sync_save_data(error);
+			m_rust_core->finish_monthly_autosave(error.toUTF8());
+		}
 	}
+	return getSimulationSnapshot();
+}
 
+int CityMap::m_update_world_step(int remaining, bool& mapChanged) {
+	const int minutesDelta = m_rust_core->simulation_step_minutes(remaining);
+	if (minutesDelta <= 0) return 0;
 	rust::Vec<rust::citymap::ResidentialTileState> residentialTiles;
 	rust::Vec<rust::citymap::WorkPlaceTileState> workPlaceTiles;
 	rust::Vec<rust::citymap::SchoolTileState> schoolTiles;
@@ -169,7 +181,7 @@ SimulationSnapshot CityMap::updateWorld(uint64_t elapsedNs, bool& mapChanged) {
 	}
 
 	auto update = m_rust_core->update_world(
-		minutesDelta,
+		remaining,
 		std::move(residentialTiles),
 		std::move(workPlaceTiles),
 		std::move(schoolTiles),
@@ -284,7 +296,7 @@ SimulationSnapshot CityMap::updateWorld(uint64_t elapsedNs, bool& mapChanged) {
 		mapChanged = true;
 	}
 
-	return update.snapshot;
+	return update.consumed_minutes;
 }
 
 Array<CBAddon> CityMap::getAddon(CoordinateStruct coordinate) {

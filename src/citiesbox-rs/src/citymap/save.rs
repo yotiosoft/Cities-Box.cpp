@@ -84,7 +84,7 @@ fn replace_file_atomically(target: &Path, replacement: &Path, backup: &Path) -> 
     replace_path_atomically(replacement, target).map_err(|error| io_context("replace save", error))
 }
 
-fn atomic_write_with_backup(path: &Path, contents: &[u8]) -> io::Result<()> {
+pub(super) fn atomic_write_with_backup(path: &Path, contents: &[u8]) -> io::Result<()> {
     let temp = sidecar_path(path, &format!(".tmp.{}", std::process::id()));
     let backup = sidecar_path(path, ".bak");
     let result = (|| {
@@ -194,6 +194,7 @@ impl RustCityMap {
             zoning_reservation_version: Some(1),
             addon_set: self.addon_set_name.clone(),
             city_name: self.city_name.clone(),
+            city_id: Some(self.city_id.clone()),
             mayor_name: self.mayor_name.clone(),
             total_population: self.simulation.population,
             change_weather: self.change_weather,
@@ -250,13 +251,20 @@ impl RustCityMap {
         self.save_to_file_with_error(path).is_empty()
     }
 
-    pub fn save_to_file_with_error(&self, path: String) -> String {
-        let json_str = self.generate_save_json();
-        if json_str.is_empty() || json_str == "{}" {
-            return "セーブデータのJSONを生成できませんでした。".to_string();
+    pub(super) fn cbj_bytes(&self) -> Result<Vec<u8>, String> {
+        let json = self.generate_save_json();
+        if json.is_empty() || json == "{}" {
+            return Err("セーブデータのJSONを生成できませんでした。".into());
         }
-        let encrypted = self.apply_xor_encryption(json_str, "citiesboxmapdatafilexor");
-        match atomic_write_with_backup(Path::new(&path), &encrypted) {
+        Ok(self.apply_xor_encryption(json, "citiesboxmapdatafilexor"))
+    }
+
+    pub fn save_to_file_with_error(&self, path: String) -> String {
+        let bytes = match self.cbj_bytes() {
+            Ok(bytes) => bytes,
+            Err(error) => return error,
+        };
+        match atomic_write_with_backup(Path::new(&path), &bytes) {
             Ok(()) => String::new(),
             Err(error) => {
                 eprintln!("Failed to save map to {path}: {error}");

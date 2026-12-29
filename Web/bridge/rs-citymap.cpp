@@ -225,7 +225,7 @@ private:
   std::size_t stride;
 };
 
-#if __cplusplus >= 202002L && !defined(__EMSCRIPTEN__)
+#if __cplusplus >= 202002L
 static_assert(std::ranges::contiguous_range<rust::Slice<const uint8_t>>);
 static_assert(std::contiguous_iterator<rust::Slice<const uint8_t>::iterator>);
 #endif
@@ -1305,6 +1305,7 @@ struct SimulationObjectState final {
 #ifndef CXXBRIDGE1_STRUCT_rust$citymap$SimulationUpdate
 #define CXXBRIDGE1_STRUCT_rust$citymap$SimulationUpdate
 struct SimulationUpdate final {
+  ::std::int32_t consumed_minutes CXX_DEFAULT_VALUE(0);
   ::rust::citymap::SimulationSnapshot snapshot;
   ::rust::Vec<::rust::citymap::ResidentialTileState> residential_tiles;
   ::rust::Vec<::rust::citymap::WorkPlaceTileState> work_place_tiles;
@@ -1582,6 +1583,11 @@ struct RustCityMap final : public ::rust::Opaque {
   ::rust::Vec<::std::int32_t> take_unfinished_isolated_connectable_ids() noexcept;
   ::rust::citymap::LoadCityResult load_city_map(::rust::String path) noexcept;
   bool commit_loaded_city_map() noexcept;
+  void use_monthly_autosave(bool enabled) noexcept;
+  ::std::int32_t simulation_step_minutes(::std::int32_t minutes) const noexcept;
+  bool autosave_pending() const noexcept;
+  void finish_monthly_autosave(::rust::String sync_error) noexcept;
+  ::rust::String take_autosave_status() noexcept;
   void clear_objects() noexcept;
   void add_object(::std::int32_t id, ::rust::String addon_en, ::rust::String orig_name, ::rust::String type_id, ::rust::String dir_id, ::std::int32_t x, ::std::int32_t y, bool visible) noexcept;
   void set_tile_basic(::std::int32_t x, ::std::int32_t y, ::std::int32_t residents, ::std::int32_t students, ::rust::String orig_name) noexcept;
@@ -1659,6 +1665,24 @@ void rust$citymap$cxxbridge1$192$RustCityMap$take_unfinished_isolated_connectabl
 void rust$citymap$cxxbridge1$192$RustCityMap$load_city_map(::rust::citymap::RustCityMap &self, ::rust::String *path, ::rust::citymap::LoadCityResult *return$) noexcept;
 
 bool rust$citymap$cxxbridge1$192$RustCityMap$commit_loaded_city_map(::rust::citymap::RustCityMap &self) noexcept;
+
+bool rust$citymap$cxxbridge1$192$monthly_autosave_enabled() noexcept;
+
+void rust$citymap$cxxbridge1$192$set_monthly_autosave_enabled(bool enabled, ::rust::String *return$) noexcept;
+
+void rust$citymap$cxxbridge1$192$autosave_directory(::rust::String *return$) noexcept;
+
+void rust$citymap$cxxbridge1$192$autosave_files(::rust::Vec<::rust::String> *return$) noexcept;
+
+void rust$citymap$cxxbridge1$192$RustCityMap$use_monthly_autosave(::rust::citymap::RustCityMap &self, bool enabled) noexcept;
+
+::std::int32_t rust$citymap$cxxbridge1$192$RustCityMap$simulation_step_minutes(::rust::citymap::RustCityMap const &self, ::std::int32_t minutes) noexcept;
+
+bool rust$citymap$cxxbridge1$192$RustCityMap$autosave_pending(::rust::citymap::RustCityMap const &self) noexcept;
+
+void rust$citymap$cxxbridge1$192$RustCityMap$finish_monthly_autosave(::rust::citymap::RustCityMap &self, ::rust::String *sync_error) noexcept;
+
+void rust$citymap$cxxbridge1$192$RustCityMap$take_autosave_status(::rust::citymap::RustCityMap &self, ::rust::String *return$) noexcept;
 
 void rust$citymap$cxxbridge1$192$RustCityMap$clear_objects(::rust::citymap::RustCityMap &self) noexcept;
 
@@ -1827,6 +1851,50 @@ bool RustCityMap::remove_connectable_node(::std::int32_t object_id) noexcept {
 
 bool RustCityMap::commit_loaded_city_map() noexcept {
   return rust$citymap$cxxbridge1$192$RustCityMap$commit_loaded_city_map(*this);
+}
+
+bool monthly_autosave_enabled() noexcept {
+  return rust$citymap$cxxbridge1$192$monthly_autosave_enabled();
+}
+
+::rust::String set_monthly_autosave_enabled(bool enabled) noexcept {
+  ::rust::MaybeUninit<::rust::String> return$;
+  rust$citymap$cxxbridge1$192$set_monthly_autosave_enabled(enabled, &return$.value);
+  return ::std::move(return$.value);
+}
+
+::rust::String autosave_directory() noexcept {
+  ::rust::MaybeUninit<::rust::String> return$;
+  rust$citymap$cxxbridge1$192$autosave_directory(&return$.value);
+  return ::std::move(return$.value);
+}
+
+::rust::Vec<::rust::String> autosave_files() noexcept {
+  ::rust::MaybeUninit<::rust::Vec<::rust::String>> return$;
+  rust$citymap$cxxbridge1$192$autosave_files(&return$.value);
+  return ::std::move(return$.value);
+}
+
+void RustCityMap::use_monthly_autosave(bool enabled) noexcept {
+  rust$citymap$cxxbridge1$192$RustCityMap$use_monthly_autosave(*this, enabled);
+}
+
+::std::int32_t RustCityMap::simulation_step_minutes(::std::int32_t minutes) const noexcept {
+  return rust$citymap$cxxbridge1$192$RustCityMap$simulation_step_minutes(*this, minutes);
+}
+
+bool RustCityMap::autosave_pending() const noexcept {
+  return rust$citymap$cxxbridge1$192$RustCityMap$autosave_pending(*this);
+}
+
+void RustCityMap::finish_monthly_autosave(::rust::String sync_error) noexcept {
+  rust$citymap$cxxbridge1$192$RustCityMap$finish_monthly_autosave(*this, &sync_error);
+}
+
+::rust::String RustCityMap::take_autosave_status() noexcept {
+  ::rust::MaybeUninit<::rust::String> return$;
+  rust$citymap$cxxbridge1$192$RustCityMap$take_autosave_status(*this, &return$.value);
+  return ::std::move(return$.value);
 }
 
 void RustCityMap::clear_objects() noexcept {

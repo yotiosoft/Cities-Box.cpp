@@ -1276,6 +1276,7 @@ struct SimulationObjectState final {
 #ifndef CXXBRIDGE1_STRUCT_rust$citymap$SimulationUpdate
 #define CXXBRIDGE1_STRUCT_rust$citymap$SimulationUpdate
 struct SimulationUpdate final {
+  ::std::int32_t consumed_minutes CXX_DEFAULT_VALUE(0);
   ::rust::citymap::SimulationSnapshot snapshot;
   ::rust::Vec<::rust::citymap::ResidentialTileState> residential_tiles;
   ::rust::Vec<::rust::citymap::WorkPlaceTileState> work_place_tiles;
@@ -1553,6 +1554,11 @@ struct RustCityMap final : public ::rust::Opaque {
   ::rust::Vec<::std::int32_t> take_unfinished_isolated_connectable_ids() noexcept;
   ::rust::citymap::LoadCityResult load_city_map(::rust::String path) noexcept;
   bool commit_loaded_city_map() noexcept;
+  void use_monthly_autosave(bool enabled) noexcept;
+  ::std::int32_t simulation_step_minutes(::std::int32_t minutes) const noexcept;
+  bool autosave_pending() const noexcept;
+  void finish_monthly_autosave(::rust::String sync_error) noexcept;
+  ::rust::String take_autosave_status() noexcept;
   void clear_objects() noexcept;
   void add_object(::std::int32_t id, ::rust::String addon_en, ::rust::String orig_name, ::rust::String type_id, ::rust::String dir_id, ::std::int32_t x, ::std::int32_t y, bool visible) noexcept;
   void set_tile_basic(::std::int32_t x, ::std::int32_t y, ::std::int32_t residents, ::std::int32_t students, ::rust::String orig_name) noexcept;
@@ -1604,6 +1610,14 @@ bool connectable_categories_match(::rust::Slice<::std::int32_t const> left, ::ru
 ::std::int32_t connectable_crossing_type(::std::int32_t first, ::std::int32_t second) noexcept;
 
 ::rust::citymap::ConnectableNetworkAnalysis analyze_connectable_network(::rust::Vec<::rust::citymap::ConnectableNetworkNode> nodes, ::rust::Vec<::rust::citymap::ConnectableNetworkEdge> edges) noexcept;
+
+bool monthly_autosave_enabled() noexcept;
+
+::rust::String set_monthly_autosave_enabled(bool enabled) noexcept;
+
+::rust::String autosave_directory() noexcept;
+
+::rust::Vec<::rust::String> autosave_files() noexcept;
 } // namespace citymap
 } // namespace rust
 

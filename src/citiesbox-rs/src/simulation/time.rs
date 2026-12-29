@@ -4,6 +4,12 @@ const MINUTES_PER_HOUR: i64 = 60;
 const HOURS_PER_DAY: i64 = 24;
 
 impl ffi::TimeStruct {
+    pub(super) fn minutes_to_next_month(&self) -> i32 {
+        (days_in_month(self.year, self.month) - self.date + 1) * 24 * 60
+            - self.hour * 60
+            - self.minutes
+    }
+
     pub(super) fn advance_clock(&mut self, minutes_delta: i32) -> u32 {
         if minutes_delta <= 0 {
             return 0;

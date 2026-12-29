@@ -79,6 +79,8 @@ void Menu::set(PositionStruct newPosition, Size newSize, CityMap* newMap, Sound*
 	m_show_rate_menu = false;
 	m_show_budget_menu = false;
 	m_show_bgm_menu = false;
+	m_show_information_menu = false;
+	m_button[U"information"].release();
 	m_bgm_scroll = 0;
 	
 	// 効果テクスチャを用意
@@ -313,7 +315,8 @@ CBAddon* Menu::draw(bool& needUpdate, SimulationSnapshot& simulation, double& ma
 		m_selected_addon_name.clear();
 		m_selected_zone.reset();
 		m_show_addons.clear();
-		m_show_bgm_menu = m_show_budget_menu = m_show_rate_menu = false;
+		m_show_bgm_menu = m_show_budget_menu = m_show_rate_menu = m_show_information_menu = false;
+		m_button[U"information"].release();
 		m_button[U"bgm"].release();
 		m_button[U"budget"].release();
 		m_button[U"rate"].release();
@@ -500,9 +503,23 @@ CBAddon* Menu::draw(bool& needUpdate, SimulationSnapshot& simulation, double& ma
 		needUpdate = true;
 	}
 	
+	if (m_button[U"information"].pushRelative(m_position)) {
+		m_show_information_menu = !m_show_information_menu;
+		if (m_show_information_menu) {
+			m_history_revision.reset();
+			m_show_rate_menu = m_show_budget_menu = m_show_bgm_menu = false;
+			m_button[U"rate"].release();
+			m_button[U"budget"].release();
+			m_button[U"bgm"].release();
+		}
+		needUpdate = true;
+	}
+
 	if (m_button[U"rate"].pushRelative(m_position)) {
 		m_show_rate_menu = !m_show_rate_menu;
 		if (m_show_rate_menu) {
+			m_show_information_menu = false;
+			m_button[U"information"].release();
 			m_show_budget_menu = false;
 			m_show_bgm_menu = false;
 			m_button[U"budget"].release();
@@ -514,6 +531,8 @@ CBAddon* Menu::draw(bool& needUpdate, SimulationSnapshot& simulation, double& ma
 	if (m_button[U"budget"].pushRelative(m_position)) {
 		m_show_budget_menu = !m_show_budget_menu;
 		if (m_show_budget_menu) {
+			m_show_information_menu = false;
+			m_button[U"information"].release();
 			m_show_rate_menu = false;
 			m_show_bgm_menu = false;
 			m_button[U"rate"].release();
@@ -526,6 +545,8 @@ CBAddon* Menu::draw(bool& needUpdate, SimulationSnapshot& simulation, double& ma
 		m_show_bgm_menu = !m_show_bgm_menu;
 		m_bgm_scroll = 0;
 		if (m_show_bgm_menu) {
+			m_show_information_menu = false;
+			m_button[U"information"].release();
 			m_show_rate_menu = false;
 			m_show_budget_menu = false;
 			m_button[U"rate"].release();
@@ -581,7 +602,8 @@ Rect Menu::zoningPanel() const {
 }
 
 bool Menu::isPointerOverPopup() const {
-	return (m_show_bgm_menu && m_popup_rect.mouseOver())
+	return (m_show_information_menu && informationPanel().mouseOver())
+		|| ((m_show_rate_menu || m_show_budget_menu || m_show_bgm_menu) && m_popup_rect.mouseOver())
 		|| (m_menu_mode == MenuMode::Zoning && zoningPanel().mouseOver());
 }
 
@@ -593,9 +615,150 @@ int Menu::mapAreaBottom() const {
 
 #if SIV3D_PLATFORM(WEB)
 Rect Menu::activePopupRect() const {
+	if (m_show_information_menu) return informationPanel();
 	return (m_show_rate_menu || m_show_budget_menu || m_show_bgm_menu) ? m_popup_rect : Rect{};
 }
 #endif
+
+
+Rect Menu::informationPanel() const {
+	const int width = Min(500, Scene::Width());
+	const int height = Min(384, m_position.y);
+	const int buttonX = m_position.x + static_cast<int>(m_button.at(U"information").getHitbox().center().x);
+	return Rect(Clamp(buttonX - width / 2, 0, Scene::Width() - width),
+		m_position.y - height, width, height);
+}
+
+void Menu::drawCityInformation() {
+	if (!m_show_information_menu) return;
+
+	const uint64_t revision = m_map->monthlyHistoryRevision();
+	const bool historyChanged = !m_history_revision || *m_history_revision != revision;
+	const double now = Scene::Time();
+	if (historyChanged) {
+		m_monthly_history = m_map->monthlyHistory();
+		m_history_revision = revision;
+	}
+	if (historyChanged || now >= m_information_refresh_time) {
+		m_city_information = m_map->cityInformation();
+		m_information_refresh_time = now + 0.25;
+	}
+
+	struct Series {
+		StringView label;
+		StringView unit;
+		int64_t (*value)(const rust::citymap::CityStatistics&);
+	};
+	const Series series[] = {
+		{U"総人口", U"人", [](const auto& s) -> int64_t { return s.population; }},
+		{U"男性人口", U"人", [](const auto& s) -> int64_t { return s.male_population; }},
+		{U"女性人口", U"人", [](const auto& s) -> int64_t { return s.female_population; }},
+		{U"資金", U"§", [](const auto& s) -> int64_t { return s.money; }},
+		{U"市長支持率", U"%", [](const auto& s) -> int64_t { return s.approval; }},
+		{U"商業労働者", U"人", [](const auto& s) -> int64_t { return s.commercial_workers; }},
+		{U"オフィス労働者", U"人", [](const auto& s) -> int64_t { return s.office_workers; }},
+		{U"工業労働者", U"人", [](const auto& s) -> int64_t { return s.industrial_workers; }},
+		{U"農業労働者", U"人", [](const auto& s) -> int64_t { return s.farm_workers; }},
+	};
+	const Rect panel = informationPanel();
+	const Color muted(175, 196, 207);
+	const Color accent(109, 229, 222);
+	const Font& font = *m_font12;
+	const int left = panel.x + 12;
+	const int top = panel.y;
+	const int columnWidth = (panel.w - 24) / 2;
+	panel.draw(Color(26, 35, 44));
+	panel.drawFrame(1, Color(75, 95, 105));
+	(*m_font16)(U"都市の情報").draw(left, top + 7);
+	const auto drawName = [&](StringView label, const rust::String& name, int x) {
+		const String text = Unicode::FromUTF8(std::string(name.data(), name.size()));
+		font(String(label) + U"  " + text).draw(RectF(x, top + 30, columnWidth - 6, 18));
+	};
+	drawName(U"都市名", m_city_information.city_name, left);
+	drawName(U"市長名", m_city_information.mayor_name, left + columnWidth);
+
+	const auto drawStat = [&](StringView label, int64_t value, StringView unit, int column, int row) {
+		const int x = left + column * columnWidth;
+		const int y = top + 52 + row * 17;
+		font(label).draw(x, y, muted);
+		const auto number = font(Format(value) + String(unit));
+		number.draw(x + columnWidth - 8 - number.region().w, y);
+	};
+	for (int i = 0; i < 9; ++i) {
+		const auto& item = series[i];
+		drawStat(item.label, item.value(m_city_information.statistics), item.unit, i / 5, i % 5);
+	}
+	drawStat(U"公共施設労働者", m_city_information.public_workers, U"人", 1, 4);
+
+	(*m_font16)(U"月次グラフ").draw(left, top + 143);
+	const int choiceWidth = (panel.w - 24) / 3;
+	for (int i = 0; i < 9; ++i) {
+		const Rect choice(left + (i % 3) * choiceWidth, top + 166 + (i / 3) * 22, choiceWidth - 3, 20);
+		if (!Button::isInputSuppressed() && choice.leftClicked()) m_information_series = i;
+		choice.draw(m_information_series == i ? Color(9, 105, 160)
+			: choice.mouseOver() ? Color(63, 81, 92) : Color(45, 59, 68));
+		font(series[i].label).drawAt(choice.center());
+	}
+	const auto& selected = series[m_information_series];
+	const Rect chart(panel.x + 98, top + 252, panel.w - 122, Max(1, panel.h - 280));
+	font(selected.unit).draw(left, top + 231, muted);
+	if (m_monthly_history.empty()) {
+		font(U"月次記録はまだありません").drawAt(panel.center().x, chart.center().y, muted);
+		return;
+	}
+
+	const auto value = [&](const auto& record) { return selected.value(record.statistics); };
+	const auto monthIndex = [](const auto& record) { return int64_t{record.year} * 12 + record.month; };
+	auto low = value(m_monthly_history[0]);
+	auto high = low;
+	for (const auto& record : m_monthly_history) {
+		low = Min(low, value(record));
+		high = Max(high, value(record));
+	}
+	const auto& first = m_monthly_history[0];
+	const auto& last = m_monthly_history[m_monthly_history.size() - 1];
+	const auto monthSpan = monthIndex(last) - monthIndex(first);
+	const auto point = [&](const auto& record) {
+		const double x = monthSpan == 0 ? 0.5
+			: static_cast<double>(monthIndex(record) - monthIndex(first)) / monthSpan;
+		const double y = high == low ? 0.5
+			: (static_cast<double>(high) - value(record)) / (static_cast<double>(high) - low);
+		return Vec2(chart.x + chart.w * x, chart.y + chart.h * y);
+	};
+
+	chart.draw(Color(20, 27, 34)).drawFrame(1, Color(75, 95, 105));
+	const auto drawTick = [&](int64_t value, double y) {
+		const auto label = font(Format(value));
+		label.draw(chart.x - 6 - label.region().w, y - 7, muted);
+	};
+	if (low == high) {
+		drawTick(low, chart.center().y);
+	} else {
+		drawTick(high, chart.y);
+		drawTick(low, chart.y + chart.h);
+		if (low < 0 && high > 0) {
+			const double zeroY = chart.y + chart.h * (static_cast<double>(high) / (static_cast<double>(high) - low));
+			Line(chart.x, zeroY, chart.x + chart.w, zeroY).draw(Color(75, 95, 105));
+		}
+	}
+	const auto date = [](const auto& record) { return U"{}年{}月"_fmt(record.year, record.month); };
+	const double dateY = chart.y + chart.h + 5;
+	if (monthSpan == 0) {
+		font(date(first)).drawAt(chart.center().x, dateY + 7, muted);
+	} else {
+		font(date(first)).draw(chart.x, dateY, muted);
+		const auto label = font(date(last));
+		label.draw(chart.x + chart.w - label.region().w, dateY, muted);
+	}
+	Vec2 previous = point(first);
+	Circle(previous, 3).draw(accent);
+	for (size_t i = 1; i < m_monthly_history.size(); ++i) {
+		const Vec2 next = point(m_monthly_history[i]);
+		Line(previous, next).draw(2, accent);
+		previous = next;
+	}
+	Circle(previous, 3).draw(accent);
+}
 
 bool Menu::bgmMenu() {
 	if (!m_show_bgm_menu || !m_sound) {
@@ -764,7 +927,7 @@ void Menu::zoningMenu() {
 	for (int i = 0; i < 8; ++i) {
 		const auto [zone, label] = choices[i];
 		const Rect choice{panel.x + 8 + (i % 4) * width, panel.y + 5 + (i / 4) * 33, width - 4, 30};
-		if (choice.leftClicked()) m_selected_zone = zone;
+		if (choice.leftClicked() && !(m_show_information_menu && informationPanel().mouseOver())) m_selected_zone = zone;
 		choice.draw(m_selected_zone == zone ? Color(9, 105, 180) : Color(59, 68, 71));
 		Rect(choice.x + 6, choice.y + 8, 14, 14).draw(CityMap::zoneColor(zone));
 		(*m_font12)(label).draw(choice.x + 25, choice.y + 4);
@@ -788,6 +951,7 @@ void Menu::addonMenu() {
 	Rect(m_position.x, detailsTop, 16, menuHeight).draw(Color(45, 52, 54, 200));
 	
 	if (m_show_addons.size() > 0) {
+		const bool overInformation = m_show_information_menu && informationPanel().mouseOver();
 		int selectedI = -1, cursorI = -1;
 		for (int i=0; i<(int)m_show_addons.size(); i++) {
 			String addonName = m_show_addons[i]->getName(NameMode::English);
@@ -800,7 +964,7 @@ void Menu::addonMenu() {
 			if (cursorOn || m_selected_addon_name == addonName) {
 				m_show_addons[i]->drawIcon(PositionStruct{iconX, iconY}, PositionStruct{0, 32}, Size(iconSize, iconSize));
 				
-				if (MouseL.down() &&
+				if (MouseL.down() && !overInformation &&
 					Cursor::Pos().x >= m_position.x+30 && Cursor::Pos().x <= m_position.x-30+m_size.x &&
 					Cursor::Pos().y >= iconY && Cursor::Pos().y <= iconY+iconSize) {
 					if (m_selected_addon_name == addonName) {
@@ -869,7 +1033,7 @@ void Menu::addonMenu() {
 			const int categoryY = iconRowTop + UIConfig::AddonCategoryButtonGap + i * (categoryIconSize + UIConfig::AddonCategoryButtonGap);
 			m_category_buttons[i].second.put(PositionStruct{0, categoryY});
 			
-			if (m_category_buttons[i].second.push()) {
+			if (!overInformation && m_category_buttons[i].second.push()) {
 				if (m_category_buttons[i].second.isActive()) {
 					m_show_addons = m_map->getFitAddons(Array<CategoryID::Type>{m_current_category, m_category_buttons[i].first});
 					

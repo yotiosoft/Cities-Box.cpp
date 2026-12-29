@@ -3,6 +3,7 @@ use super::*;
 impl RustCityMap {
     pub(super) fn set_new_city_metadata(&mut self, city_name: String, addon_set_name: String) {
         self.tiles.clear();
+        self.simulation.replace_monthly_history(Vec::new());
         self.city_name = city_name;
         self.addon_set_name = addon_set_name;
     }

@@ -91,6 +91,11 @@ public:
 	void freeMapAndAddons();
 	
 	// Rust側の都市状態を更新し、表示に必要な値を一括で取得する
+	rust::citymap::CityInformation cityInformation();
+	uint64_t monthlyHistoryRevision() const { return m_rust_core->monthly_history_revision(); }
+	rust::Vec<rust::citymap::MonthlyCityRecord> monthlyHistory() const {
+		return m_rust_core->monthly_history();
+	}
 	SimulationSnapshot updateWorld(int minutesDelta, bool& mapChanged);
 	bool setZone(CoordinateStruct coordinate, rust::citymap::ZoneKind zone);
 	static Color zoneColor(rust::citymap::ZoneKind zone);
@@ -100,6 +105,11 @@ public:
 	SimulationSnapshot setFinanceSettings(BudgetSettings budget, TaxSettings tax);
 	
 private:
+	void m_collect_simulation_tiles(
+		rust::Vec<rust::citymap::ResidentialTileState>& residentialTiles,
+		rust::Vec<rust::citymap::WorkPlaceTileState>& workPlaceTiles,
+		rust::Vec<rust::citymap::DemandTileState>& demandTiles,
+		rust::Vec<rust::citymap::SchoolTileState>* schoolTiles);
 	/* プライベート関数 */
     bool m_is_there_crossable_object(CBAddon *addon, CoordinateStruct coordinate);
     

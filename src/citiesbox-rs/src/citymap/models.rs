@@ -29,6 +29,8 @@ pub struct SaveDataJson {
     pub demand: DemandJson,
     #[serde(rename = "Money")]
     pub money: i32,
+    #[serde(rename = "Monthly_History", default)]
+    pub monthly_history: Vec<MonthlyCityRecordJson>,
     #[serde(rename = "Budget")]
     pub budget: BudgetJson,
     #[serde(rename = "Tax")]
@@ -239,3 +241,45 @@ pub struct RustSchool {
 }
 
 // 新規マップ作成
+
+#[derive(Serialize, Deserialize, Debug)]
+pub struct MonthlyCityRecordJson {
+    pub year: i32,
+    pub month: i32,
+    #[serde(with = "CityStatisticsJson")]
+    pub statistics: ffi::CityStatistics,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "ffi::CityStatistics")]
+struct CityStatisticsJson {
+    population: i32,
+    male_population: i32,
+    female_population: i32,
+    money: i32,
+    approval: i32,
+    commercial_workers: i64,
+    office_workers: i64,
+    industrial_workers: i64,
+    farm_workers: i64,
+}
+
+impl From<ffi::MonthlyCityRecord> for MonthlyCityRecordJson {
+    fn from(record: ffi::MonthlyCityRecord) -> Self {
+        Self {
+            year: record.year,
+            month: record.month,
+            statistics: record.statistics,
+        }
+    }
+}
+
+impl From<MonthlyCityRecordJson> for ffi::MonthlyCityRecord {
+    fn from(record: MonthlyCityRecordJson) -> Self {
+        Self {
+            year: record.year,
+            month: record.month,
+            statistics: record.statistics,
+        }
+    }
+}

@@ -70,7 +70,7 @@ fn apply_tax_penalty(demand: f64, tax: f64) -> f64 {
     (demand - penalty).clamp(0.0, 100.0)
 }
 
-fn average_happiness(tiles: &[ffi::DemandTileState]) -> i32 {
+pub(super) fn average_happiness(tiles: &[ffi::DemandTileState]) -> i32 {
     if tiles.is_empty() {
         return 0;
     }

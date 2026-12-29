@@ -29,7 +29,8 @@ String localSaveTime(int64_t seconds) {
 bool selectAutosave(Font& font, String& filePath) {
 	const String directory = Unicode::FromUTF8(std::string(rust::citymap::autosave_directory()));
 	rust::Vec<rust::citymap::AutosaveEntry> files;
-	size_t first = 0;
+	int first = 0;
+	Optional<int> scrollbarGrab;
 #if SIV3D_PLATFORM(WEB)
 	String selected;
 	int request = specific::readAutosaveStorage(directory);
@@ -63,19 +64,47 @@ bool selectAutosave(Font& font, String& filePath) {
 		else if (files.empty()) font(U"オートセーブがありません。").draw(20, 101, Palette::White);
 
 		constexpr int rowHeight = 88;
-		const size_t pageSize = Max(1, (Scene::Height() - 166) / rowHeight);
-		for (size_t i = first; i < files.size() && i - first < pageSize; ++i) {
+		constexpr int listTop = 130;
+		const int pageSize = Max(1, (Scene::Height() - listTop - 16) / rowHeight);
+		const int maxFirst = Max(0, static_cast<int>(files.size()) - pageSize);
+		const Rect listArea(20, listTop, Max(1, Scene::Width() - 40), pageSize * rowHeight);
+		const bool scrollable = maxFirst > 0;
+		first = Clamp(first, 0, maxFirst);
+		if (scrollable && listArea.mouseOver() && Mouse::Wheel() != 0) {
+			first = Clamp(first + (Mouse::Wheel() < 0 ? 1 : -1), 0, maxFirst);
+		}
+
+		if (!scrollable || !MouseL.pressed()) scrollbarGrab.reset();
+		if (scrollable) {
+			const Rect track(listArea.rightX() - 12, listTop, 12, listArea.h);
+			const int thumbHeight = Max(24, track.h * pageSize / static_cast<int>(files.size()));
+			const int travel = track.h - thumbHeight;
+			const auto thumbTop = [&] { return track.y + static_cast<int>(std::round(double(travel) * first / maxFirst)); };
+			if (track.leftClicked()) {
+				const Rect thumb(track.x, thumbTop(), track.w, thumbHeight);
+				scrollbarGrab = thumb.mouseOver() ? Cursor::Pos().y - thumb.y : thumbHeight / 2;
+			}
+			if (scrollbarGrab) {
+				const double fraction = Clamp(double(Cursor::Pos().y - track.y - *scrollbarGrab) / travel, 0.0, 1.0);
+				first = static_cast<int>(std::round(fraction * maxFirst));
+			}
+			track.rounded(4).draw(Color(65));
+			Rect(track.x, thumbTop(), track.w, thumbHeight).rounded(4).draw(Color(scrollbarGrab ? 175 : 135));
+		}
+
+		const int buttonWidth = Max(1, listArea.w - (scrollable ? 22 : 0));
+		for (int i = first; i - first < pageSize && static_cast<size_t>(i) < files.size(); ++i) {
 			const auto& entry = files[i];
 			const String name = Unicode::FromUTF8(std::string(entry.filename));
 			const String gameTime = entry.game_time.empty() ? U"不明" : Unicode::FromUTF8(std::string(entry.game_time));
-			const int y = 130 + rowHeight * static_cast<int>(i - first);
+			const int y = listTop + rowHeight * (i - first);
 			font(U"ゲーム日時  {}"_fmt(gameTime)).draw(28, y + 38, Palette::White);
 			font(U"更新日時  {}"_fmt(localSaveTime(entry.modified_unix_seconds))).draw(28, y + 58, Palette::Silver);
 			const size_t separator = std::u32string_view(name.data(), name.size()).rfind(U"--");
 			constexpr size_t prefixSize = StringView(U"都市_").size();
 			const String label = name.substr(prefixSize, separator - prefixSize)
 				+ U" (" + name.substr(separator + 2, 8) + U")";
-			if (SimpleGUI::Button(label, Vec2(20, y), Max(100, Scene::Width() - 40))) {
+			if (SimpleGUI::Button(label, Vec2(20, y), buttonWidth, !scrollbarGrab)) {
 #if SIV3D_PLATFORM(WEB)
 				selected = name;
 				request = specific::readAutosaveStorage(directory, selected);
@@ -87,13 +116,7 @@ bool selectAutosave(Font& font, String& filePath) {
 #endif
 			}
 		}
-		const int bottom = Scene::Height() - 36;
-		if (first > 0 && SimpleGUI::Button(U"前へ", Vec2(20, bottom))) {
-			first -= Min(first, pageSize);
-		}
-		if (first + pageSize < files.size() && SimpleGUI::Button(U"次へ", Vec2(125, bottom))) {
-			first += pageSize;
-		}
+
 	}
 	return false;
 }

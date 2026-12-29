@@ -348,6 +348,7 @@ mod tests {
         assert_eq!(paused.snapshot.money, before.money);
         assert!(paused.zone_buildings.is_empty());
         assert_eq!(city.zone_at(0, 1).repr, ZoneKind::HighResidential.repr);
+        assert!(city.monthly_history().is_empty());
 
         city.charge_construction_cost();
         city.toggle_simulation_pause();
@@ -359,6 +360,9 @@ mod tests {
         assert_eq!(resumed.time.minutes, 9);
         assert_eq!(resumed.money, before.money - 5 - 100);
         assert_eq!(tick(&mut city, 20_000_000).snapshot.money, resumed.money);
+        let history = city.monthly_history();
+        assert_eq!(history.len(), 1);
+        assert_eq!((history[0].year, history[0].month), (2025, 1));
     }
 
     #[test]

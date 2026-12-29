@@ -818,6 +818,8 @@ impl RustCityMap {
             farm: data.demand.farm,
         };
         self.simulation.money = data.money;
+        self.simulation
+            .replace_monthly_history(data.monthly_history.into_iter().map(Into::into).collect());
         self.simulation.budget_police = crate::simulation::normalize_budget(data.budget.police);
         self.simulation.budget_fire =
             crate::simulation::normalize_budget(data.budget.fire_depertment);
@@ -922,7 +924,10 @@ mod tests {
 
         normalize_legacy_reservations(&mut data);
 
-        assert_eq!(data.map[0][0].reservation, ffi::ZoneKind::LowResidential.repr);
+        assert_eq!(
+            data.map[0][0].reservation,
+            ffi::ZoneKind::LowResidential.repr
+        );
         assert_eq!(data.map[0][1].reservation, ffi::ZoneKind::None.repr);
         assert_eq!(data.map[0][2].reservation, ffi::ZoneKind::Farm.repr);
     }

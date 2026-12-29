@@ -953,6 +953,9 @@ namespace rust {
     struct ZoneAddon;
     struct ZoningInputs;
     struct ZoneBuilding;
+    struct CityStatistics;
+    struct MonthlyCityRecord;
+    struct CityInformation;
     struct RustCityMap;
   }
 }
@@ -1493,6 +1496,50 @@ struct ZoneBuilding final {
 };
 #endif // CXXBRIDGE1_STRUCT_rust$citymap$ZoneBuilding
 
+#ifndef CXXBRIDGE1_STRUCT_rust$citymap$CityStatistics
+#define CXXBRIDGE1_STRUCT_rust$citymap$CityStatistics
+struct CityStatistics final {
+  ::std::int32_t population CXX_DEFAULT_VALUE(0);
+  ::std::int32_t male_population CXX_DEFAULT_VALUE(0);
+  ::std::int32_t female_population CXX_DEFAULT_VALUE(0);
+  ::std::int32_t money CXX_DEFAULT_VALUE(0);
+  ::std::int32_t approval CXX_DEFAULT_VALUE(0);
+  ::std::int64_t commercial_workers CXX_DEFAULT_VALUE(0);
+  ::std::int64_t office_workers CXX_DEFAULT_VALUE(0);
+  ::std::int64_t industrial_workers CXX_DEFAULT_VALUE(0);
+  ::std::int64_t farm_workers CXX_DEFAULT_VALUE(0);
+
+  bool operator==(CityStatistics const &) const noexcept;
+  bool operator!=(CityStatistics const &) const noexcept;
+  using IsRelocatable = ::std::true_type;
+};
+#endif // CXXBRIDGE1_STRUCT_rust$citymap$CityStatistics
+
+#ifndef CXXBRIDGE1_STRUCT_rust$citymap$MonthlyCityRecord
+#define CXXBRIDGE1_STRUCT_rust$citymap$MonthlyCityRecord
+struct MonthlyCityRecord final {
+  ::std::int32_t year CXX_DEFAULT_VALUE(0);
+  ::std::int32_t month CXX_DEFAULT_VALUE(0);
+  ::rust::citymap::CityStatistics statistics;
+
+  bool operator==(MonthlyCityRecord const &) const noexcept;
+  bool operator!=(MonthlyCityRecord const &) const noexcept;
+  using IsRelocatable = ::std::true_type;
+};
+#endif // CXXBRIDGE1_STRUCT_rust$citymap$MonthlyCityRecord
+
+#ifndef CXXBRIDGE1_STRUCT_rust$citymap$CityInformation
+#define CXXBRIDGE1_STRUCT_rust$citymap$CityInformation
+struct CityInformation final {
+  ::rust::String city_name;
+  ::rust::String mayor_name;
+  ::rust::citymap::CityStatistics statistics;
+  ::std::int64_t public_workers CXX_DEFAULT_VALUE(0);
+
+  using IsRelocatable = ::std::true_type;
+};
+#endif // CXXBRIDGE1_STRUCT_rust$citymap$CityInformation
+
 #ifndef CXXBRIDGE1_STRUCT_rust$citymap$RustCityMap
 #define CXXBRIDGE1_STRUCT_rust$citymap$RustCityMap
 struct RustCityMap final : public ::rust::Opaque {
@@ -1519,6 +1566,9 @@ struct RustCityMap final : public ::rust::Opaque {
   ::std::int32_t consume_elapsed_time(::std::uint64_t elapsed_ns) noexcept;
   void toggle_simulation_pause() noexcept;
   void cycle_simulation_speed() noexcept;
+  ::rust::citymap::CityInformation city_information(::rust::Slice<::rust::citymap::ResidentialTileState const> residential_tiles, ::rust::Slice<::rust::citymap::WorkPlaceTileState const> work_place_tiles, ::rust::Slice<::rust::citymap::DemandTileState const> demand_tiles) const noexcept;
+  ::std::uint64_t monthly_history_revision() const noexcept;
+  ::rust::Vec<::rust::citymap::MonthlyCityRecord> monthly_history() const noexcept;
   ::rust::citymap::SimulationSnapshot set_finance_settings(::rust::citymap::BudgetSettings budget, ::rust::citymap::TaxSettings tax) noexcept;
   void charge_construction_cost() noexcept;
   bool will_run_daily_update(::std::int32_t minutes_delta) const noexcept;

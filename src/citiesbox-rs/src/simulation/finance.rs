@@ -1,6 +1,6 @@
 use super::{
     SimulationState,
-    employment::{COMMERCIAL, FARM, INDUSTRIAL, OFFICE},
+    employment::{COMMERCIAL, FARM, INDUSTRIAL, OFFICE, PUBLIC},
 };
 use crate::citymap::ffi;
 use std::collections::{HashMap, HashSet};
@@ -38,7 +38,7 @@ impl SimulationState {
         simulation_objects: &[ffi::SimulationObjectState],
     ) {
         let maintenance = count_finance_maintenance(simulation_objects);
-        let workers = count_business_workers(work_place_tiles);
+        let workers = count_workers(work_place_tiles);
         let expenses = [
             (maintenance.police, self.budget_police),
             (maintenance.fire, self.budget_fire),
@@ -76,17 +76,20 @@ impl SimulationState {
 }
 
 #[derive(Default)]
-struct BusinessWorkerCounts {
-    commercial: i64,
-    office: i64,
-    industrial: i64,
-    farm: i64,
+pub(super) struct WorkerCounts {
+    pub(super) commercial: i64,
+    pub(super) office: i64,
+    pub(super) industrial: i64,
+    pub(super) farm: i64,
+    pub(super) public: i64,
 }
 
-fn count_business_workers(work_place_tiles: &[ffi::WorkPlaceTileState]) -> BusinessWorkerCounts {
+pub(super) fn count_workers(work_place_tiles: &[ffi::WorkPlaceTileState]) -> WorkerCounts {
     let mut workplaces = HashMap::new();
     for tile in work_place_tiles {
-        if tile.serial_number < 0 || !matches!(tile.kind, COMMERCIAL | OFFICE | INDUSTRIAL | FARM) {
+        if tile.serial_number < 0
+            || !matches!(tile.kind, COMMERCIAL | OFFICE | INDUSTRIAL | FARM | PUBLIC)
+        {
             continue;
         }
 
@@ -98,13 +101,14 @@ fn count_business_workers(work_place_tiles: &[ffi::WorkPlaceTileState]) -> Busin
             .or_insert_with(|| i64::from(tile.workers.max(0)));
     }
 
-    let mut counts = BusinessWorkerCounts::default();
+    let mut counts = WorkerCounts::default();
     for ((kind, _), workers) in workplaces {
         match kind {
             COMMERCIAL => counts.commercial = counts.commercial.saturating_add(workers),
             OFFICE => counts.office = counts.office.saturating_add(workers),
             INDUSTRIAL => counts.industrial = counts.industrial.saturating_add(workers),
             FARM => counts.farm = counts.farm.saturating_add(workers),
+            PUBLIC => counts.public = counts.public.saturating_add(workers),
             _ => {}
         }
     }
@@ -577,7 +581,7 @@ mod tests {
             workplace(999, 13, 10, 6),
         ];
 
-        let counts = super::count_business_workers(&workplaces);
+        let counts = super::count_workers(&workplaces);
 
         assert_eq!(counts.commercial, 5);
         assert_eq!(counts.office, 7);

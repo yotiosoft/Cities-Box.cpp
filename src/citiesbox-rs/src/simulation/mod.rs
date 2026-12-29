@@ -4,6 +4,7 @@ mod finance;
 mod population;
 mod random;
 mod state;
+mod statistics;
 mod temperature;
 mod time;
 mod time_control;

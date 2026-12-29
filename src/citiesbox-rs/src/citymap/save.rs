@@ -218,6 +218,13 @@ impl RustCityMap {
                 farm: self.simulation.demand.farm,
             },
             money: self.simulation.money,
+            monthly_history: self
+                .simulation
+                .monthly_history
+                .iter()
+                .copied()
+                .map(Into::into)
+                .collect(),
             budget: BudgetJson {
                 police: self.simulation.budget_police,
                 fire_depertment: self.simulation.budget_fire,
@@ -268,7 +275,9 @@ impl RustCityMap {
                     io::ErrorKind::PermissionDenied => "保存先へのアクセス権限を確認してください。",
                     io::ErrorKind::StorageFull => "保存先の空き容量を確認してください。",
                     io::ErrorKind::NotFound => "保存先のフォルダが存在するか確認してください。",
-                    io::ErrorKind::AlreadyExists => "一時ファイルが既に存在します。再度お試しください。",
+                    io::ErrorKind::AlreadyExists => {
+                        "一時ファイルが既に存在します。再度お試しください。"
+                    }
                     _ => "保存先やファイルの状態を確認してください。",
                 };
                 format!("{action}。{reason}\n詳細: {detail}")

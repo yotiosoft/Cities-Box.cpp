@@ -982,6 +982,9 @@ namespace rust {
     struct ZoneAddon;
     struct ZoningInputs;
     struct ZoneBuilding;
+    struct CityStatistics;
+    struct MonthlyCityRecord;
+    struct CityInformation;
     struct RustCityMap;
   }
 }
@@ -1522,6 +1525,50 @@ struct ZoneBuilding final {
 };
 #endif // CXXBRIDGE1_STRUCT_rust$citymap$ZoneBuilding
 
+#ifndef CXXBRIDGE1_STRUCT_rust$citymap$CityStatistics
+#define CXXBRIDGE1_STRUCT_rust$citymap$CityStatistics
+struct CityStatistics final {
+  ::std::int32_t population CXX_DEFAULT_VALUE(0);
+  ::std::int32_t male_population CXX_DEFAULT_VALUE(0);
+  ::std::int32_t female_population CXX_DEFAULT_VALUE(0);
+  ::std::int32_t money CXX_DEFAULT_VALUE(0);
+  ::std::int32_t approval CXX_DEFAULT_VALUE(0);
+  ::std::int64_t commercial_workers CXX_DEFAULT_VALUE(0);
+  ::std::int64_t office_workers CXX_DEFAULT_VALUE(0);
+  ::std::int64_t industrial_workers CXX_DEFAULT_VALUE(0);
+  ::std::int64_t farm_workers CXX_DEFAULT_VALUE(0);
+
+  bool operator==(CityStatistics const &) const noexcept;
+  bool operator!=(CityStatistics const &) const noexcept;
+  using IsRelocatable = ::std::true_type;
+};
+#endif // CXXBRIDGE1_STRUCT_rust$citymap$CityStatistics
+
+#ifndef CXXBRIDGE1_STRUCT_rust$citymap$MonthlyCityRecord
+#define CXXBRIDGE1_STRUCT_rust$citymap$MonthlyCityRecord
+struct MonthlyCityRecord final {
+  ::std::int32_t year CXX_DEFAULT_VALUE(0);
+  ::std::int32_t month CXX_DEFAULT_VALUE(0);
+  ::rust::citymap::CityStatistics statistics;
+
+  bool operator==(MonthlyCityRecord const &) const noexcept;
+  bool operator!=(MonthlyCityRecord const &) const noexcept;
+  using IsRelocatable = ::std::true_type;
+};
+#endif // CXXBRIDGE1_STRUCT_rust$citymap$MonthlyCityRecord
+
+#ifndef CXXBRIDGE1_STRUCT_rust$citymap$CityInformation
+#define CXXBRIDGE1_STRUCT_rust$citymap$CityInformation
+struct CityInformation final {
+  ::rust::String city_name;
+  ::rust::String mayor_name;
+  ::rust::citymap::CityStatistics statistics;
+  ::std::int64_t public_workers CXX_DEFAULT_VALUE(0);
+
+  using IsRelocatable = ::std::true_type;
+};
+#endif // CXXBRIDGE1_STRUCT_rust$citymap$CityInformation
+
 #ifndef CXXBRIDGE1_STRUCT_rust$citymap$RustCityMap
 #define CXXBRIDGE1_STRUCT_rust$citymap$RustCityMap
 struct RustCityMap final : public ::rust::Opaque {
@@ -1548,6 +1595,9 @@ struct RustCityMap final : public ::rust::Opaque {
   ::std::int32_t consume_elapsed_time(::std::uint64_t elapsed_ns) noexcept;
   void toggle_simulation_pause() noexcept;
   void cycle_simulation_speed() noexcept;
+  ::rust::citymap::CityInformation city_information(::rust::Slice<::rust::citymap::ResidentialTileState const> residential_tiles, ::rust::Slice<::rust::citymap::WorkPlaceTileState const> work_place_tiles, ::rust::Slice<::rust::citymap::DemandTileState const> demand_tiles) const noexcept;
+  ::std::uint64_t monthly_history_revision() const noexcept;
+  ::rust::Vec<::rust::citymap::MonthlyCityRecord> monthly_history() const noexcept;
   ::rust::citymap::SimulationSnapshot set_finance_settings(::rust::citymap::BudgetSettings budget, ::rust::citymap::TaxSettings tax) noexcept;
   void charge_construction_cost() noexcept;
   bool will_run_daily_update(::std::int32_t minutes_delta) const noexcept;
@@ -1569,6 +1619,8 @@ private:
 #endif // CXXBRIDGE1_STRUCT_rust$citymap$RustCityMap
 
 extern "C" {
+bool rust$citymap$cxxbridge1$192$CityStatistics$operator$eq(CityStatistics const &, CityStatistics const &) noexcept;
+bool rust$citymap$cxxbridge1$192$MonthlyCityRecord$operator$eq(MonthlyCityRecord const &, MonthlyCityRecord const &) noexcept;
 ::std::size_t rust$citymap$cxxbridge1$192$RustCityMap$operator$sizeof() noexcept;
 ::std::size_t rust$citymap$cxxbridge1$192$RustCityMap$operator$alignof() noexcept;
 
@@ -1634,6 +1686,12 @@ void rust$citymap$cxxbridge1$192$RustCityMap$toggle_simulation_pause(::rust::cit
 
 void rust$citymap$cxxbridge1$192$RustCityMap$cycle_simulation_speed(::rust::citymap::RustCityMap &self) noexcept;
 
+void rust$citymap$cxxbridge1$192$RustCityMap$city_information(::rust::citymap::RustCityMap const &self, ::rust::Slice<::rust::citymap::ResidentialTileState const> residential_tiles, ::rust::Slice<::rust::citymap::WorkPlaceTileState const> work_place_tiles, ::rust::Slice<::rust::citymap::DemandTileState const> demand_tiles, ::rust::citymap::CityInformation *return$) noexcept;
+
+::std::uint64_t rust$citymap$cxxbridge1$192$RustCityMap$monthly_history_revision(::rust::citymap::RustCityMap const &self) noexcept;
+
+void rust$citymap$cxxbridge1$192$RustCityMap$monthly_history(::rust::citymap::RustCityMap const &self, ::rust::Vec<::rust::citymap::MonthlyCityRecord> *return$) noexcept;
+
 void rust$citymap$cxxbridge1$192$RustCityMap$set_finance_settings(::rust::citymap::RustCityMap &self, ::rust::citymap::BudgetSettings *budget, ::rust::citymap::TaxSettings *tax, ::rust::citymap::SimulationSnapshot *return$) noexcept;
 
 void rust$citymap$cxxbridge1$192$RustCityMap$charge_construction_cost(::rust::citymap::RustCityMap &self) noexcept;
@@ -1652,6 +1710,22 @@ bool rust$citymap$cxxbridge1$192$RustCityMap$save_to_file(::rust::citymap::RustC
 
 void rust$citymap$cxxbridge1$192$RustCityMap$save_to_file_with_error(::rust::citymap::RustCityMap const &self, ::rust::String *path, ::rust::String *return$) noexcept;
 } // extern "C"
+
+bool CityStatistics::operator==(CityStatistics const &rhs) const noexcept {
+  return rust$citymap$cxxbridge1$192$CityStatistics$operator$eq(*this, rhs);
+}
+
+bool CityStatistics::operator!=(CityStatistics const &rhs) const noexcept {
+  return !(*this == rhs);
+}
+
+bool MonthlyCityRecord::operator==(MonthlyCityRecord const &rhs) const noexcept {
+  return rust$citymap$cxxbridge1$192$MonthlyCityRecord$operator$eq(*this, rhs);
+}
+
+bool MonthlyCityRecord::operator!=(MonthlyCityRecord const &rhs) const noexcept {
+  return !(*this == rhs);
+}
 
 ::std::size_t RustCityMap::layout::size() noexcept {
   return rust$citymap$cxxbridge1$192$RustCityMap$operator$sizeof();
@@ -1813,6 +1887,22 @@ void RustCityMap::toggle_simulation_pause() noexcept {
 
 void RustCityMap::cycle_simulation_speed() noexcept {
   rust$citymap$cxxbridge1$192$RustCityMap$cycle_simulation_speed(*this);
+}
+
+::rust::citymap::CityInformation RustCityMap::city_information(::rust::Slice<::rust::citymap::ResidentialTileState const> residential_tiles, ::rust::Slice<::rust::citymap::WorkPlaceTileState const> work_place_tiles, ::rust::Slice<::rust::citymap::DemandTileState const> demand_tiles) const noexcept {
+  ::rust::MaybeUninit<::rust::citymap::CityInformation> return$;
+  rust$citymap$cxxbridge1$192$RustCityMap$city_information(*this, residential_tiles, work_place_tiles, demand_tiles, &return$.value);
+  return ::std::move(return$.value);
+}
+
+::std::uint64_t RustCityMap::monthly_history_revision() const noexcept {
+  return rust$citymap$cxxbridge1$192$RustCityMap$monthly_history_revision(*this);
+}
+
+::rust::Vec<::rust::citymap::MonthlyCityRecord> RustCityMap::monthly_history() const noexcept {
+  ::rust::MaybeUninit<::rust::Vec<::rust::citymap::MonthlyCityRecord>> return$;
+  rust$citymap$cxxbridge1$192$RustCityMap$monthly_history(*this, &return$.value);
+  return ::std::move(return$.value);
 }
 
 ::rust::citymap::SimulationSnapshot RustCityMap::set_finance_settings(::rust::citymap::BudgetSettings budget, ::rust::citymap::TaxSettings tax) noexcept {
@@ -2025,6 +2115,15 @@ void cxxbridge1$rust_vec$rust$citymap$RateEffect$drop(::rust::Vec<::rust::cityma
 void cxxbridge1$rust_vec$rust$citymap$RateEffect$reserve_total(::rust::Vec<::rust::citymap::RateEffect> *ptr, ::std::size_t new_cap) noexcept;
 void cxxbridge1$rust_vec$rust$citymap$RateEffect$set_len(::rust::Vec<::rust::citymap::RateEffect> *ptr, ::std::size_t len) noexcept;
 void cxxbridge1$rust_vec$rust$citymap$RateEffect$truncate(::rust::Vec<::rust::citymap::RateEffect> *ptr, ::std::size_t len) noexcept;
+
+void cxxbridge1$rust_vec$rust$citymap$MonthlyCityRecord$new(::rust::Vec<::rust::citymap::MonthlyCityRecord> const *ptr) noexcept;
+void cxxbridge1$rust_vec$rust$citymap$MonthlyCityRecord$drop(::rust::Vec<::rust::citymap::MonthlyCityRecord> *ptr) noexcept;
+::std::size_t cxxbridge1$rust_vec$rust$citymap$MonthlyCityRecord$len(::rust::Vec<::rust::citymap::MonthlyCityRecord> const *ptr) noexcept;
+::std::size_t cxxbridge1$rust_vec$rust$citymap$MonthlyCityRecord$capacity(::rust::Vec<::rust::citymap::MonthlyCityRecord> const *ptr) noexcept;
+::rust::citymap::MonthlyCityRecord const *cxxbridge1$rust_vec$rust$citymap$MonthlyCityRecord$data(::rust::Vec<::rust::citymap::MonthlyCityRecord> const *ptr) noexcept;
+void cxxbridge1$rust_vec$rust$citymap$MonthlyCityRecord$reserve_total(::rust::Vec<::rust::citymap::MonthlyCityRecord> *ptr, ::std::size_t new_cap) noexcept;
+void cxxbridge1$rust_vec$rust$citymap$MonthlyCityRecord$set_len(::rust::Vec<::rust::citymap::MonthlyCityRecord> *ptr, ::std::size_t len) noexcept;
+void cxxbridge1$rust_vec$rust$citymap$MonthlyCityRecord$truncate(::rust::Vec<::rust::citymap::MonthlyCityRecord> *ptr, ::std::size_t len) noexcept;
 
 void cxxbridge1$rust_vec$rust$citymap$DemandTileState$new(::rust::Vec<::rust::citymap::DemandTileState> const *ptr) noexcept;
 void cxxbridge1$rust_vec$rust$citymap$DemandTileState$drop(::rust::Vec<::rust::citymap::DemandTileState> *ptr) noexcept;
@@ -2602,6 +2701,38 @@ void Vec<::rust::citymap::RateEffect>::set_len(::std::size_t len) noexcept {
 template <>
 void Vec<::rust::citymap::RateEffect>::truncate(::std::size_t len) {
   return cxxbridge1$rust_vec$rust$citymap$RateEffect$truncate(this, len);
+}
+template <>
+Vec<::rust::citymap::MonthlyCityRecord>::Vec() noexcept {
+  cxxbridge1$rust_vec$rust$citymap$MonthlyCityRecord$new(this);
+}
+template <>
+void Vec<::rust::citymap::MonthlyCityRecord>::drop() noexcept {
+  return cxxbridge1$rust_vec$rust$citymap$MonthlyCityRecord$drop(this);
+}
+template <>
+::std::size_t Vec<::rust::citymap::MonthlyCityRecord>::size() const noexcept {
+  return cxxbridge1$rust_vec$rust$citymap$MonthlyCityRecord$len(this);
+}
+template <>
+::std::size_t Vec<::rust::citymap::MonthlyCityRecord>::capacity() const noexcept {
+  return cxxbridge1$rust_vec$rust$citymap$MonthlyCityRecord$capacity(this);
+}
+template <>
+::rust::citymap::MonthlyCityRecord const *Vec<::rust::citymap::MonthlyCityRecord>::data() const noexcept {
+  return cxxbridge1$rust_vec$rust$citymap$MonthlyCityRecord$data(this);
+}
+template <>
+void Vec<::rust::citymap::MonthlyCityRecord>::reserve_total(::std::size_t new_cap) noexcept {
+  return cxxbridge1$rust_vec$rust$citymap$MonthlyCityRecord$reserve_total(this, new_cap);
+}
+template <>
+void Vec<::rust::citymap::MonthlyCityRecord>::set_len(::std::size_t len) noexcept {
+  return cxxbridge1$rust_vec$rust$citymap$MonthlyCityRecord$set_len(this, len);
+}
+template <>
+void Vec<::rust::citymap::MonthlyCityRecord>::truncate(::std::size_t len) {
+  return cxxbridge1$rust_vec$rust$citymap$MonthlyCityRecord$truncate(this, len);
 }
 template <>
 Vec<::rust::citymap::DemandTileState>::Vec() noexcept {

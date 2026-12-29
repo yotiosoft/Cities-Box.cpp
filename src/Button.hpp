@@ -18,6 +18,7 @@ enum ButtonMode {
 
 class Button {
 public:
+	static bool isInputSuppressed();
 	// コンストラクタ
 	Button();
 	Button(ImageStruct& image);																										// 画像から
@@ -73,7 +74,6 @@ private:
 	
 	bool m_active;
 	static bool s_input_suppressed;
-	static bool isInputSuppressed();
 };
 
 #endif /* Button_hpp */

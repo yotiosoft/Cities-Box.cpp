@@ -4,6 +4,8 @@ use crate::citymap::ffi;
 pub(crate) struct SimulationState {
     pub(crate) time: ffi::TimeStruct,
     pub(crate) population: i32,
+    pub(crate) monthly_history: Vec<ffi::MonthlyCityRecord>,
+    pub(super) monthly_history_revision: u64,
     pub(crate) money: i32,
     pub(crate) temperature: i32,
     pub(crate) demand: ffi::RCOIFstruct,
@@ -29,6 +31,8 @@ impl SimulationState {
                 minutes: 0,
             },
             population: 0,
+            monthly_history: Vec::new(),
+            monthly_history_revision: 0,
             money: 100_000,
             temperature: 20,
             demand: ffi::RCOIFstruct {
@@ -137,6 +141,7 @@ impl SimulationState {
             self.update_daily_employment(residential_tiles, work_place_tiles, school_tiles, random);
             if self.time.date == 1 {
                 self.update_monthly_finances(work_place_tiles, simulation_objects);
+                self.record_month(residential_tiles, work_place_tiles, demand_tiles);
             }
             self.update_daily_demand(demand_tiles, work_place_tiles, special_demand, random);
         }

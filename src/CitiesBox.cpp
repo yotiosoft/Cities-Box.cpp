@@ -83,6 +83,7 @@ void CitiesBox() {
 	CoordinateStruct beforeMousePressedCoordinate = {-1, -1};
 	bool pressing = false;
 	bool paintingZone = false;
+	bool popupPress = false;
 	Optional<CoordinateStruct> lastZoneTile;
 	bool buildErrorShown = false;
 	CityMap::BuildingOverview buildingOverview;
@@ -210,8 +211,10 @@ void CitiesBox() {
 		if (menu.bgmMenu()) {
 			updateMap = true;
 		}
+		const bool overPopup = menu.isPointerOverPopup();
+		if (MouseL.down()) popupPress = overPopup;
 		const auto zone = menu.selectedZone();
-		if (MouseL.down() && selectedAddon == nullptr && !zone && !menu.isPointerOverPopup() && cursor.position.y < Scene::Height() - UIConfig::MenuBarHeight) {
+		if (MouseL.down() && selectedAddon == nullptr && !zone && !overPopup && cursor.position.y < Scene::Height() - UIConfig::MenuBarHeight) {
 			const Rect panel(static_cast<int>(overviewPosition.x), static_cast<int>(overviewPosition.y), overviewWidth, overviewHeight);
 			if (!showBuildingOverview || !panel.mouseOver()) {
 				showBuildingOverview = map.getBuildingOverview(cursor.coordinate, buildingOverview);
@@ -224,7 +227,7 @@ void CitiesBox() {
 		
 		//font16(U"{:04d}"_fmt(time.year)+U"/"+U"{:02d}"_fmt(time.month)+U"/"+U"{:02d}"_fmt(time.date)+U" "+U"{:02d}"_fmt(time.hour)+U":"+U"{:02d}"_fmt(time.minutes)).draw(230, Scene::Height()-25-3);
 		
-		const bool overZoneMap = !menu.isPointerOverPopup() && cursor.position.y < menu.mapAreaBottom();
+		const bool overZoneMap = !overPopup && cursor.position.y < menu.mapAreaBottom();
 		if (MouseL.down()) {
 			paintingZone = zone.has_value() && overZoneMap;
 			lastZoneTile.reset();
@@ -259,7 +262,7 @@ void CitiesBox() {
 		}
 
 		// マップ上でクリックされたらアドオンを設置
-		if (selectedAddon != nullptr && MouseL.pressed() && !menu.isPointerOverPopup()
+		if (selectedAddon != nullptr && MouseL.pressed() && !popupPress && !overPopup
 			&& cursor.position.y <= Scene::Height()-UIConfig::MenuBarHeight-80) {
 			// 除去モードなら除去
 			if (selectedAddon->isInCategories(CategoryID::Tile)) {
@@ -331,7 +334,7 @@ void CitiesBox() {
 			const Color iconColor(26, 35, 44);
 			Line(closeCenter + Vec2{-5, -5}, closeCenter + Vec2{5, 5}).draw(2, iconColor);
 			Line(closeCenter + Vec2{-5, 5}, closeCenter + Vec2{5, -5}).draw(2, iconColor);
-			if (closeButton.leftClicked()) {
+			if (!overPopup && closeButton.leftClicked()) {
 				showBuildingOverview = false;
 				editingBuildingName = false;
 			}
@@ -340,7 +343,7 @@ void CitiesBox() {
 				const Vec2 center = editButton.center();
 				Line(center + Vec2{-3, 3}, center + Vec2{5, -5}).draw(5, iconColor);
 				Triangle(center + Vec2{-7, 7}, center + Vec2{-5, 1}, center + Vec2{-1, 5}).draw(iconColor);
-				if (editButton.leftClicked()) {
+				if (!overPopup && editButton.leftClicked()) {
 					buildingNameInput.text = buildingOverview.name;
 					buildingNameInput.cursorPos = buildingNameInput.text.size();
 					editingBuildingName = true;
@@ -387,6 +390,8 @@ void CitiesBox() {
 			}
 		}
 		
+		menu.drawCityInformation();
+
 		// BGMの再生中の処理
 		bgm.playingBGM();
 		

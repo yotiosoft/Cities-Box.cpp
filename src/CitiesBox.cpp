@@ -80,6 +80,13 @@ void CitiesBox() {
 	CBAddon* selectedAddon = nullptr;
     Optional<CoordinateStruct> previewTile;
     auto selectedDirection = DirectionID::Disabled;
+    struct TouchBuildTap {
+        double time;
+        DirectionID::Type direction;
+    };
+    Optional<TouchBuildTap> firstBuildTap;
+    constexpr double doubleTapSeconds = 0.65;
+    bool touchTurnVisible = false;
     bool buildGesture = false;
 	
 	// 前回左クリックしたときのマップ上の座標
@@ -211,6 +218,8 @@ void CitiesBox() {
 		selectedAddon = menu.draw(updateMap, simulation, camera.zoom);
         if (previousAddon != selectedAddon) {
             previewTile.reset();
+            firstBuildTap.reset();
+            touchTurnVisible = false;
             selectedDirection = DirectionID::Disabled;
             buildGesture = false;
         }
@@ -273,35 +282,42 @@ void CitiesBox() {
             && RectF(overviewPosition, overviewWidth, overviewHeight).mouseOver();
         const bool overBuildMap = overZoneMap && !overOverview && !editingBuildingName;
         bool touchBuilding = false;
-        const Rect turnButton(Scene::Width() / 2 - 114, 65, 110, 36);
-        const Rect buildButton(Scene::Width() / 2 + 4, 65, 110, 36);
+        const Rect turnButton(Scene::Width() / 2 - 62, 65, 124, 36);
 #if SIV3D_PLATFORM(WEB)
         touchBuilding = buildingTool && specific::isTouchInput();
 #endif
-        // Touch keeps the chosen tile in view while the player operates the buttons.
-        const bool overBuildButtons = touchBuilding && previewTile
-            && (turnButton.mouseOver() || buildButton.mouseOver());
-        const bool overTarget = overBuildMap && !overBuildButtons;
-        CursorStruct target = cursor;
-        if (buildingTool) {
-            const auto next = map.positionToCoordinate(cursor.position, camera, false);
-            if (overTarget && (!touchBuilding || MouseL.down())) {
-                if (!previewTile || previewTile->x != next.x || previewTile->y != next.y) {
-                    selectedDirection = DirectionID::Disabled;
-                }
-                previewTile = next;
-            }
+        // Reserve the turn control so tapping it can never arm or confirm construction.
+        const bool overTurnButton = touchBuilding && touchTurnVisible && turnButton.mouseOver();
+        touchTurnVisible = false;
+        const bool overTarget = overBuildMap && !overTurnButton;
+        const bool mapTap = touchBuilding && overTarget && MouseL.down();
+        if (!touchBuilding || (MouseL.down() && !mapTap)) {
+            firstBuildTap.reset();
         }
+
+        CursorStruct target = cursor;
+        if (buildingTool && overTarget && (!touchBuilding || mapTap)) {
+            const auto next = map.positionToCoordinate(cursor.position, camera, false);
+            if (!previewTile || previewTile->x != next.x || previewTile->y != next.y) {
+                selectedDirection = DirectionID::Disabled;
+                firstBuildTap.reset();
+            }
+            previewTile = next;
+        }
+
+        const double now = Scene::Time();
+        const bool doubleTap = mapTap && firstBuildTap && now - firstBuildTap->time <= doubleTapSeconds;
+        auto buildDirection = selectedDirection;
         bool confirmTouchBuild = false;
         bool turnPressed = false;
         if (buildingTool && previewTile && (overTarget || touchBuilding)) {
             target.coordinate = *previewTile;
-            auto preview = map.previewBuilding(*previewTile, selectedAddon, selectedDirection);
+            const auto previewDirection = doubleTap ? firstBuildTap->direction : selectedDirection;
+            auto preview = map.previewBuilding(*previewTile, selectedAddon, previewDirection);
             const bool canTurn = preview.candidates.size() > 1
                 || (!preview.allowed && !preview.candidates.empty());
-            turnPressed = canTurn && !editingBuildingName &&
-                ((overTarget && KeySpace.down()) ||
-                    (touchBuilding && !menu.isPointerOverPopup() && !overOverview && turnButton.leftClicked()));
+            turnPressed = canTurn && overBuildMap
+                && ((overTarget && KeySpace.down()) || (overTurnButton && MouseL.down()));
             if (turnPressed) {
                 const auto& candidates = preview.candidates;
                 size_t next = 0;
@@ -314,6 +330,8 @@ void CitiesBox() {
                 preview.placement = candidates[next];
                 preview.allowed = true;
                 selectedDirection = static_cast<DirectionID::Type>(preview.placement.direction);
+                buildDirection = selectedDirection;
+                firstBuildTap.reset();
                 buildGesture = false;
             }
 
@@ -326,25 +344,47 @@ void CitiesBox() {
                     Graphics2D::SetScissorRect(previousScissor);
                 }
             }
-            if (touchBuilding) {
-                const auto drawButton = [&](const Rect& button, StringView text, bool enabled) {
-                    button.rounded(5).draw(enabled ? Color(36, 76, 93) : Color(54, 61, 68));
-                    font12(text).drawAt(button.center(), enabled ? Palette::White : Color(173, 181, 186));
-                };
-                drawButton(turnButton, U"向きを変更", canTurn);
-                drawButton(buildButton, U"建設", preview.allowed);
-                confirmTouchBuild = !turnPressed && !menu.isPointerOverPopup()
-                    && !overOverview && !editingBuildingName && preview.allowed && buildButton.leftClicked();
+            if (mapTap && !turnPressed) {
+                firstBuildTap.reset();
+                if (preview.allowed) {
+                    buildDirection = static_cast<DirectionID::Type>(preview.placement.direction);
+                    confirmTouchBuild = doubleTap;
+                    if (!doubleTap) {
+                        firstBuildTap = TouchBuildTap{now, buildDirection};
+                    }
+                }
             }
-            const String message = !preview.allowed
-                ? Unicode::FromUTF8(std::string(preview.error_message.data(), preview.error_message.size()))
-                : (!touchBuilding && canTurn ? U"Space で向きを切り替え" : U"");
-            if (!message.isEmpty()) {
-                const auto label = font12(message);
-                const Vec2 center{Scene::Width() / 2.0, touchBuilding ? 119.0 : 58.0};
-                label.regionAt(center).stretched(9, 4).rounded(4).draw(Color(26, 35, 44, 235));
-                label.drawAt(center, Palette::White);
+            touchTurnVisible = touchBuilding && canTurn;
+            if (touchTurnVisible) {
+                turnButton.rounded(5).draw(Color(36, 76, 93));
+                font12(U"向きを変更").drawAt(turnButton.center(), Palette::White);
             }
+
+            String message;
+            if (!preview.allowed) {
+                message = U"建設不可\n"
+                    + Unicode::FromUTF8(std::string(preview.error_message.data(), preview.error_message.size()));
+            }
+            else if (touchBuilding) {
+                message = U"建設可能  同じマスをダブルタップ";
+            }
+            else {
+                message = canTurn ? U"建設可能  Space で向きを切り替え" : U"建設可能";
+            }
+            const auto label = font12(message);
+            const RectF labelSize = label.region().stretched(9, 4);
+            const Vec2 anchor = map.tileScreenCenter(*previewTile, camera);
+            const double minY = (touchTurnVisible ? turnButton.y + turnButton.h : 38)
+                + labelSize.h / 2 + 6;
+            const double maxY = Max(minY, menu.mapAreaBottom() - labelSize.h / 2 - 4);
+            const double minX = Min(labelSize.w / 2 + 4, Scene::Width() / 2.0);
+            const Vec2 center{
+                Clamp(anchor.x, minX, Scene::Width() - minX),
+                Clamp(anchor.y - CHIP_SIZE / 4.0 * camera.zoom - labelSize.h / 2 - 6, minY, maxY)
+            };
+            const Color status = preview.allowed ? Color(25, 69, 63, 240) : Color(104, 41, 42, 240);
+            label.regionAt(center).stretched(9, 4).rounded(4).draw(status);
+            label.drawAt(center, Palette::White);
         }
 
         if (MouseL.down()) {
@@ -358,13 +398,14 @@ void CitiesBox() {
         if (selectedAddon && (confirmTouchBuild || (buildGesture && MouseL.pressed() && overTarget))) {
             if (confirmTouchBuild || !lastBuildTile || lastBuildTile->x != target.coordinate.x
                 || lastBuildTile->y != target.coordinate.y) {
-                const bool built = map.build(target, cursor_before, selectedAddon, true, selectedDirection);
+                const bool built = map.build(target, cursor_before, selectedAddon, true, buildDirection);
                 if (!built && !buildErrorShown && !map.getLastBuildError().isEmpty()) {
                     UnitaryTools::showErrorMessage(U"建設できません。", map.getLastBuildError());
                     buildErrorShown = true;
                 }
                 if (built && touchBuilding) {
                     previewTile.reset();
+                    touchTurnVisible = false;
                     selectedDirection = DirectionID::Disabled;
                 }
                 lastBuildTile = target.coordinate;
@@ -385,10 +426,7 @@ void CitiesBox() {
 		}
 
 		if (showBuildingOverview) {
-			const PositionStruct tilePosition = map.coordinateToPosition(overviewCoordinate, camera);
-			const Vec2 tileCenter{ tilePosition.x + CHIP_SIZE / 2.0, tilePosition.y + CHIP_SIZE / 4.0 };
-			const Vec2 viewportCenter = Scene::CenterF() - Vec2{0, UIConfig::MenuBarHeight / 2.0};
-			const Vec2 anchor = viewportCenter + (tileCenter - viewportCenter) * camera.zoom;
+			const Vec2 anchor = map.tileScreenCenter(overviewCoordinate, camera);
 			overviewPosition = Vec2{
 				Clamp(anchor.x - overviewWidth / 2, 8.0, static_cast<double>(Max(8, Scene::Width() - overviewWidth - 8))),
 				Clamp(anchor.y >= overviewHeight + 112 ? anchor.y - overviewHeight - 42 : anchor.y + 42,

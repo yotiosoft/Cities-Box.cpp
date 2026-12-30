@@ -82,6 +82,7 @@ public:
     void breakUnconnectedRoads();
     
     // 座標から描画位置、描画位置から座標を取得
+    Vec2 tileScreenCenter(CoordinateStruct coordinate, CameraStruct camera);
     CoordinateStruct positionToCoordinate(PositionStruct position, CameraStruct camera, bool clampToMap = true);
     PositionStruct coordinateToPosition(CoordinateStruct coordinate, CameraStruct camera);
 	

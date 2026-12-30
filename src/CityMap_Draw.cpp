@@ -123,6 +123,13 @@ PositionStruct CityMap::coordinateToPosition(CoordinateStruct coordinate, Camera
 	};
 }
 
+Vec2 CityMap::tileScreenCenter(CoordinateStruct coordinate, CameraStruct camera) {
+    const auto position = coordinateToPosition(coordinate, camera);
+    const Vec2 tileCenter{position.x + CHIP_SIZE / 2.0, position.y + CHIP_SIZE / 4.0};
+    const Vec2 viewportCenter = mapViewportCenter();
+    return viewportCenter + (tileCenter - viewportCenter) * camera.zoom;
+}
+
 CoordinateStruct CityMap::positionToCoordinate(PositionStruct position, CameraStruct camera, bool clampToMap) {
 	const Vec2 unzoomed = unzoomedMapPoint(Vec2{position.x, position.y}, camera.zoom);
 	const double tempMX = unzoomed.x + camera.position.x - CHIP_SIZE / 2;

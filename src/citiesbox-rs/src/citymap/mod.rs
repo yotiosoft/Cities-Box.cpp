@@ -5,19 +5,23 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-mod connectable;
+mod autosave;
 mod build;
+mod connectable;
 mod load;
 mod models;
 mod network;
 mod rates;
+use autosave::{
+    autosave_directory, autosave_files, monthly_autosave_enabled, set_monthly_autosave_enabled,
+};
 mod save;
 mod state;
 mod zoning;
 
 use crate::simulation::SimulationState;
-use models::*;
 use build::plan_build;
+use models::*;
 #[cfg(test)]
 use save::sidecar_path;
 
@@ -113,8 +117,19 @@ pub(crate) mod ffi {
         farm: f64,
     }
 
+    #[repr(u8)]
+    enum SimulationSpeed {
+        Slow = 1,
+        Normal = 4,
+        Fast = 8,
+        VeryFast = 12,
+        Maximum = 40,
+    }
+
     #[derive(Clone)]
     struct SimulationSnapshot {
+        paused: bool,
+        speed: SimulationSpeed,
         time: TimeStruct,
         population: i32,
         money: i32,
@@ -226,6 +241,7 @@ pub(crate) mod ffi {
     }
 
     struct SimulationUpdate {
+        consumed_minutes: i32,
         snapshot: SimulationSnapshot,
         residential_tiles: Vec<ResidentialTileState>,
         work_place_tiles: Vec<WorkPlaceTileState>,
@@ -388,6 +404,39 @@ pub(crate) mod ffi {
         height: i32,
     }
 
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    struct CityStatistics {
+        population: i32,
+        male_population: i32,
+        female_population: i32,
+        money: i32,
+        approval: i32,
+        commercial_workers: i64,
+        office_workers: i64,
+        industrial_workers: i64,
+        farm_workers: i64,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    struct MonthlyCityRecord {
+        year: i32,
+        month: i32,
+        statistics: CityStatistics,
+    }
+
+    struct CityInformation {
+        city_name: String,
+        mayor_name: String,
+        statistics: CityStatistics,
+        public_workers: i64,
+    }
+
+    struct AutosaveEntry {
+        filename: String,
+        game_time: String,
+        modified_unix_seconds: i64,
+    }
+
     extern "Rust" {
         type RustCityMap;
         fn zone_at(&self, x: i32, y: i32) -> ZoneKind;
@@ -424,6 +473,15 @@ pub(crate) mod ffi {
         // セーブデータを一括で読み込み、C++側の構築成功後にRust状態へ反映する
         fn load_city_map(&mut self, path: String) -> LoadCityResult;
         fn commit_loaded_city_map(&mut self) -> bool;
+        fn monthly_autosave_enabled() -> bool;
+        fn set_monthly_autosave_enabled(enabled: bool) -> String;
+        fn autosave_directory() -> String;
+        fn autosave_files() -> Vec<AutosaveEntry>;
+        fn use_monthly_autosave(&mut self, enabled: bool);
+        fn simulation_step_minutes(&self, minutes: i32) -> i32;
+        fn autosave_pending(&self) -> bool;
+        fn finish_monthly_autosave(&mut self, sync_error: String);
+        fn take_autosave_status(&mut self) -> String;
 
         // オブジェクトの登録
         fn clear_objects(&mut self);
@@ -471,6 +529,17 @@ pub(crate) mod ffi {
 
         // シミュレーション状態の取得と更新
         fn simulation_snapshot(&self) -> SimulationSnapshot;
+        fn consume_elapsed_time(&mut self, elapsed_ns: u64) -> i32;
+        fn toggle_simulation_pause(&mut self);
+        fn cycle_simulation_speed(&mut self);
+        fn city_information(
+            &self,
+            residential_tiles: &[ResidentialTileState],
+            work_place_tiles: &[WorkPlaceTileState],
+            demand_tiles: &[DemandTileState],
+        ) -> CityInformation;
+        fn monthly_history_revision(&self) -> u64;
+        fn monthly_history(&self) -> Vec<MonthlyCityRecord>;
         fn set_finance_settings(
             &mut self,
             budget: BudgetSettings,
@@ -593,6 +662,8 @@ pub struct RustCityMap {
     pub tiles: Vec<Vec<RustTile>>,
 
     pending_load: Option<SaveDataJson>,
+    city_id: String,
+    pub(crate) autosave: autosave::MonthlyAutosave,
 
     // 保存形式とは独立した、実行中の接続ネットワーク状態
     connectable_network: network::ConnectableNetwork,
@@ -618,6 +689,8 @@ fn new_city_map() -> Box<RustCityMap> {
         objects: HashMap::new(),
         tiles: Vec::new(),
         pending_load: None,
+        city_id: autosave::new_city_id(),
+        autosave: Default::default(),
         connectable_network: network::ConnectableNetwork::default(),
     })
 }
@@ -1055,6 +1128,62 @@ mod tests {
     }
 
     #[test]
+    fn monthly_history_round_trips_and_is_replaced_only_on_commit() {
+        let unique = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path = sample_map_path(&format!(
+            "citiesbox-history-{}-{unique}.cbj",
+            std::process::id()
+        ));
+        let mut city = new_city_map();
+        assert!(city.monthly_history().is_empty());
+        city.map_size = [1, 1];
+        city.tiles = vec![vec![RustTile::default()]];
+        city.addon_set_name = "Normal".to_string();
+        let first = ffi::MonthlyCityRecord {
+            year: 2024,
+            month: 2,
+            statistics: ffi::CityStatistics {
+                population: 11,
+                male_population: 4,
+                female_population: 5,
+                money: -42,
+                approval: 15,
+                commercial_workers: 1,
+                office_workers: 2,
+                industrial_workers: 3,
+                farm_workers: 4,
+            },
+        };
+        let second = ffi::MonthlyCityRecord { month: 3, ..first };
+        city.simulation.replace_monthly_history(vec![first, second]);
+        let path_string = path.to_string_lossy().into_owned();
+        assert!(city.save_to_file(path_string.clone()));
+
+        let mut reloaded = new_city_map();
+        reloaded
+            .simulation
+            .replace_monthly_history(vec![ffi::MonthlyCityRecord {
+                year: 1999,
+                ..first
+            }]);
+        let old_revision = reloaded.monthly_history_revision();
+        let load = reloaded.load_city_map(path_string);
+        assert!(load.success, "{}", load.error_message);
+        assert_eq!(reloaded.monthly_history()[0].year, 1999);
+        assert_eq!(reloaded.monthly_history_revision(), old_revision);
+        assert!(reloaded.commit_loaded_city_map());
+        assert_eq!(reloaded.monthly_history(), [first, second]);
+        assert_ne!(reloaded.monthly_history_revision(), old_revision);
+
+        reloaded.set_new_city_metadata("New City".to_string(), "Normal".to_string());
+        assert!(reloaded.monthly_history().is_empty());
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn atomic_save_keeps_the_previous_file_as_backup() {
         let unique = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -1099,7 +1228,10 @@ mod tests {
             .unwrap()
             .as_nanos();
         let path = std::env::temp_dir()
-            .join(format!("citiesbox-missing-folder-{}-{unique}", std::process::id()))
+            .join(format!(
+                "citiesbox-missing-folder-{}-{unique}",
+                std::process::id()
+            ))
             .join("city.cbj");
         let city = new_city_map();
         let error = city.save_to_file_with_error(path.to_string_lossy().into_owned());
@@ -1121,11 +1253,16 @@ mod tests {
         assert_eq!(result.city.tiles.len(), 10_000);
         assert!(!result.city.objects.is_empty());
         assert!(
-            result.city.tiles.iter().all(|tile| tile.reservation == ffi::ZoneKind::None.repr)
+            result
+                .city
+                .tiles
+                .iter()
+                .all(|tile| tile.reservation == ffi::ZoneKind::None.repr)
         );
 
         assert!(city.commit_loaded_city_map());
         assert_eq!(city.version, 142);
+        assert!(city.monthly_history().is_empty());
         assert_eq!(city.map_size, [100, 100]);
         assert_eq!(city.tiles.len(), 100);
         assert!(!city.objects.is_empty());
@@ -1228,12 +1365,21 @@ mod tests {
             Vec::new(),
             ffi::ZoningInputs::default(),
         );
+        updated.set_simulation_speed(ffi::SimulationSpeed::Maximum);
+        updated.toggle_simulation_pause();
+        assert_eq!(updated.consume_elapsed_time(1_000_000_000), 0);
         assert!(updated.save_to_file(second_path.to_string_lossy().into_owned()));
 
         let mut reloaded = new_city_map();
+        reloaded.set_simulation_speed(ffi::SimulationSpeed::Slow);
+        assert_eq!(reloaded.consume_elapsed_time(79_999_999), 0);
+        reloaded.toggle_simulation_pause();
         let reload = reloaded.load_city_map(second_path.to_string_lossy().into_owned());
         assert!(reload.success, "{}", reload.error_message);
         assert!(reloaded.commit_loaded_city_map());
+        assert!(!reloaded.simulation_snapshot().paused);
+        assert!(reloaded.simulation_snapshot().speed == ffi::SimulationSpeed::Normal);
+        assert_eq!(reloaded.consume_elapsed_time(1), 0);
         let saved: SaveDataJson = serde_json::from_str(&reloaded.generate_save_json()).unwrap();
 
         assert_eq!(

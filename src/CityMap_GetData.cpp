@@ -29,7 +29,123 @@ SimulationSnapshot CityMap::setFinanceSettings(BudgetSettings budget, TaxSetting
 	return m_rust_core->set_finance_settings(budget, tax);
 }
 
-SimulationSnapshot CityMap::updateWorld(int minutesDelta, bool& mapChanged) {
+rust::citymap::CityInformation CityMap::cityInformation() {
+	rust::Vec<rust::citymap::ResidentialTileState> residentialTiles;
+	rust::Vec<rust::citymap::WorkPlaceTileState> workPlaceTiles;
+	rust::Vec<rust::citymap::DemandTileState> demandTiles;
+	m_collect_simulation_tiles(residentialTiles, workPlaceTiles, demandTiles, nullptr);
+	return m_rust_core->city_information(
+		{residentialTiles.data(), residentialTiles.size()},
+		{workPlaceTiles.data(), workPlaceTiles.size()},
+		{demandTiles.data(), demandTiles.size()});
+}
+
+void CityMap::m_collect_simulation_tiles(
+	rust::Vec<rust::citymap::ResidentialTileState>& residentialTiles,
+	rust::Vec<rust::citymap::WorkPlaceTileState>& workPlaceTiles,
+	rust::Vec<rust::citymap::DemandTileState>& demandTiles,
+	rust::Vec<rust::citymap::SchoolTileState>* schoolTiles) {
+	demandTiles.reserve(static_cast<size_t>(m_map_size.x) * m_map_size.y);
+	for (int y = 0; y < m_map_size.y; ++y) {
+		for (int x = 0; x < m_map_size.x; ++x) {
+			Tile& tile = m_tiles[y][x];
+			rust::citymap::DemandTileState demandState;
+			demandState.land_price = tile.getRate(RateID::LandPrice);
+			demandState.crime_rate = tile.getRate(RateID::CrimeRate);
+			demandState.education_rate = tile.getRate(RateID::EducationRate);
+			demandState.noise_rate = tile.getRate(RateID::NoiseRate);
+			demandTiles.push_back(std::move(demandState));
+			Object* residentialObject = tile.hasCategory(CategoryID::Residential);
+			if (residentialObject != nullptr && residentialObject->getAddonP() != nullptr) {
+				rust::citymap::ResidentialTileState state;
+				state.x = x;
+				state.y = y;
+				state.residents = tile.residents;
+				state.maximum_capacity = residentialObject->getAddonP()->getMaximumCapacity();
+				for (const String& gender : tile.gender) {
+					state.genders.push_back(gender.toUTF8());
+				}
+				if (schoolTiles) {
+					for (const int age : tile.age) {
+						state.ages.push_back(age);
+					}
+					for (const WorkPlaceStruct& workPlace : tile.workPlaces) {
+						state.work_place_kinds.push_back(static_cast<int32_t>(workPlace.workPlace));
+						state.work_place_serial_numbers.push_back(workPlace.workPlacesSerialNumber);
+					}
+					for (const SchoolStruct& school : tile.schools) {
+						state.school_kinds.push_back(static_cast<int32_t>(school.school));
+						state.school_serial_numbers.push_back(school.schoolSerialNumber);
+					}
+				}
+				residentialTiles.push_back(std::move(state));
+			}
+
+			auto addWorkPlace = [&](CategoryID::Type category, RCOIFP::Type kind, int workers) {
+				Object* object = tile.hasCategory(category);
+				if (object == nullptr || object->getAddonP() == nullptr) {
+					return false;
+				}
+				rust::citymap::WorkPlaceTileState state;
+				state.x = x;
+				state.y = y;
+				state.kind = static_cast<int32_t>(kind);
+				state.serial_number = object->getObjectID();
+				state.maximum_capacity = object->getAddonP()->getMaximumCapacity();
+				state.workers = workers;
+				workPlaceTiles.push_back(std::move(state));
+				return true;
+			};
+			if (!addWorkPlace(CategoryID::Commecial, RCOIFP::Commercial, tile.workers.commercial)
+				&& !addWorkPlace(CategoryID::Office, RCOIFP::Office, tile.workers.office)
+				&& !addWorkPlace(CategoryID::Industrial, RCOIFP::Industrial, tile.workers.industrial)
+				&& !addWorkPlace(CategoryID::Farm, RCOIFP::Farm, tile.workers.farm)) {
+				addWorkPlace(CategoryID::Public, RCOIFP::Public, tile.workers.publicFacility);
+			}
+
+			if (!schoolTiles) continue;
+			auto addSchool = [&](CategoryID::Type category, School::Type kind) {
+				Object* object = tile.hasCategory(category);
+				if (object == nullptr || object->getAddonP() == nullptr) {
+					return false;
+				}
+				rust::citymap::SchoolTileState state;
+				state.x = x;
+				state.y = y;
+				state.kind = static_cast<int32_t>(kind);
+				state.serial_number = object->getObjectID();
+				state.maximum_capacity = object->getAddonP()->getMaximumCapacity();
+				state.students = tile.students;
+				schoolTiles->push_back(std::move(state));
+				return true;
+			};
+			if (!addSchool(CategoryID::ElementarySchool, School::ElementarySchool)
+				&& !addSchool(CategoryID::JuniorHighSchool, School::JuniorHighSchool)
+				&& !addSchool(CategoryID::HighSchool, School::HighSchool)) {
+				addSchool(CategoryID::University, School::University);
+			}
+		}
+	}
+}
+
+SimulationSnapshot CityMap::updateWorld(uint64_t elapsedNs, bool& mapChanged) {
+	int remaining = m_rust_core->consume_elapsed_time(elapsedNs);
+	while (remaining > 0) {
+		const int minutes = m_update_world_step(remaining, mapChanged);
+		if (minutes <= 0) break;
+		remaining -= minutes;
+		if (m_rust_core->autosave_pending()) {
+			String error;
+			m_sync_save_data(error);
+			m_rust_core->finish_monthly_autosave(error.toUTF8());
+		}
+	}
+	return getSimulationSnapshot();
+}
+
+int CityMap::m_update_world_step(int remaining, bool& mapChanged) {
+	const int minutesDelta = m_rust_core->simulation_step_minutes(remaining);
+	if (minutesDelta <= 0) return 0;
 	rust::Vec<rust::citymap::ResidentialTileState> residentialTiles;
 	rust::Vec<rust::citymap::WorkPlaceTileState> workPlaceTiles;
 	rust::Vec<rust::citymap::SchoolTileState> schoolTiles;
@@ -61,88 +177,11 @@ SimulationSnapshot CityMap::updateWorld(int minutesDelta, bool& mapChanged) {
 			simulationObjects.push_back(std::move(state));
 		}
 
-		for (int y = 0; y < m_map_size.y; ++y) {
-			for (int x = 0; x < m_map_size.x; ++x) {
-				Tile& tile = m_tiles[y][x];
-				rust::citymap::DemandTileState demandState;
-				demandState.land_price = tile.getRate(RateID::LandPrice);
-				demandState.crime_rate = tile.getRate(RateID::CrimeRate);
-				demandState.education_rate = tile.getRate(RateID::EducationRate);
-				demandState.noise_rate = tile.getRate(RateID::NoiseRate);
-				demandTiles.push_back(std::move(demandState));
-				Object* residentialObject = tile.hasCategory(CategoryID::Residential);
-				if (residentialObject != nullptr && residentialObject->getAddonP() != nullptr) {
-					rust::citymap::ResidentialTileState state;
-					state.x = x;
-					state.y = y;
-					state.residents = tile.residents;
-					state.maximum_capacity = residentialObject->getAddonP()->getMaximumCapacity();
-					for (const int age : tile.age) {
-						state.ages.push_back(age);
-					}
-					for (const String& gender : tile.gender) {
-						state.genders.push_back(gender.toUTF8());
-					}
-					for (const WorkPlaceStruct& workPlace : tile.workPlaces) {
-						state.work_place_kinds.push_back(static_cast<int32_t>(workPlace.workPlace));
-						state.work_place_serial_numbers.push_back(workPlace.workPlacesSerialNumber);
-					}
-					for (const SchoolStruct& school : tile.schools) {
-						state.school_kinds.push_back(static_cast<int32_t>(school.school));
-						state.school_serial_numbers.push_back(school.schoolSerialNumber);
-					}
-					residentialTiles.push_back(std::move(state));
-				}
-
-				auto addWorkPlace = [&](CategoryID::Type category, RCOIFP::Type kind, int workers) {
-					Object* object = tile.hasCategory(category);
-					if (object == nullptr || object->getAddonP() == nullptr) {
-						return false;
-					}
-					rust::citymap::WorkPlaceTileState state;
-					state.x = x;
-					state.y = y;
-					state.kind = static_cast<int32_t>(kind);
-					state.serial_number = object->getObjectID();
-					state.maximum_capacity = object->getAddonP()->getMaximumCapacity();
-					state.workers = workers;
-					workPlaceTiles.push_back(std::move(state));
-					return true;
-				};
-				if (!addWorkPlace(CategoryID::Commecial, RCOIFP::Commercial, tile.workers.commercial)
-					&& !addWorkPlace(CategoryID::Office, RCOIFP::Office, tile.workers.office)
-					&& !addWorkPlace(CategoryID::Industrial, RCOIFP::Industrial, tile.workers.industrial)
-					&& !addWorkPlace(CategoryID::Farm, RCOIFP::Farm, tile.workers.farm)) {
-					addWorkPlace(CategoryID::Public, RCOIFP::Public, tile.workers.publicFacility);
-				}
-
-				auto addSchool = [&](CategoryID::Type category, School::Type kind) {
-					Object* object = tile.hasCategory(category);
-					if (object == nullptr || object->getAddonP() == nullptr) {
-						return false;
-					}
-					rust::citymap::SchoolTileState state;
-					state.x = x;
-					state.y = y;
-					state.kind = static_cast<int32_t>(kind);
-					state.serial_number = object->getObjectID();
-					state.maximum_capacity = object->getAddonP()->getMaximumCapacity();
-					state.students = tile.students;
-					schoolTiles.push_back(std::move(state));
-					return true;
-				};
-				if (!addSchool(CategoryID::ElementarySchool, School::ElementarySchool)
-					&& !addSchool(CategoryID::JuniorHighSchool, School::JuniorHighSchool)
-					&& !addSchool(CategoryID::HighSchool, School::HighSchool)) {
-					addSchool(CategoryID::University, School::University);
-				}
-
-			}
-		}
+		m_collect_simulation_tiles(residentialTiles, workPlaceTiles, demandTiles, &schoolTiles);
 	}
 
 	auto update = m_rust_core->update_world(
-		minutesDelta,
+		remaining,
 		std::move(residentialTiles),
 		std::move(workPlaceTiles),
 		std::move(schoolTiles),
@@ -257,7 +296,7 @@ SimulationSnapshot CityMap::updateWorld(int minutesDelta, bool& mapChanged) {
 		mapChanged = true;
 	}
 
-	return update.snapshot;
+	return update.consumed_minutes;
 }
 
 Array<CBAddon> CityMap::getAddon(CoordinateStruct coordinate) {

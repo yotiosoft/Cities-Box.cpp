@@ -36,9 +36,11 @@ public:
 	{}
 
 	// マップの読み込み
-	bool load(String loadMapFilePath);
+	bool load(String loadMapFilePath, bool restoreAutosave = false);
 	bool create(String mapFilePath, String cityName, Size mapSize);
 	const String& getLastLoadError() const { return m_last_load_error; }
+	void useMonthlyAutosave(bool enabled) { m_rust_core->use_monthly_autosave(enabled); }
+	String takeAutosaveStatus() { return Unicode::FromUTF8(std::string(m_rust_core->take_autosave_status())); }
 	const String& getLastSaveError() const { return m_last_save_error; }
 	const String& getLastBuildError() const { return m_last_build_error; }
 	const String& getMapFilePath() const { return m_map_file_path; }
@@ -97,7 +99,14 @@ public:
 	void freeMapAndAddons();
 	
 	// Rust側の都市状態を更新し、表示に必要な値を一括で取得する
-	SimulationSnapshot updateWorld(int minutesDelta, bool& mapChanged);
+	rust::citymap::CityInformation cityInformation();
+	uint64_t monthlyHistoryRevision() const { return m_rust_core->monthly_history_revision(); }
+	rust::Vec<rust::citymap::MonthlyCityRecord> monthlyHistory() const {
+		return m_rust_core->monthly_history();
+	}
+	SimulationSnapshot updateWorld(uint64_t elapsedNs, bool& mapChanged);
+	void toggleSimulationPause() { m_rust_core->toggle_simulation_pause(); }
+	void cycleSimulationSpeed() { m_rust_core->cycle_simulation_speed(); }
 	bool setZone(CoordinateStruct coordinate, rust::citymap::ZoneKind zone);
 	static Color zoneColor(rust::citymap::ZoneKind zone);
 	SimulationSnapshot getSimulationSnapshot() {
@@ -106,6 +115,11 @@ public:
 	SimulationSnapshot setFinanceSettings(BudgetSettings budget, TaxSettings tax);
 	
 private:
+	void m_collect_simulation_tiles(
+		rust::Vec<rust::citymap::ResidentialTileState>& residentialTiles,
+		rust::Vec<rust::citymap::WorkPlaceTileState>& workPlaceTiles,
+		rust::Vec<rust::citymap::DemandTileState>& demandTiles,
+		rust::Vec<rust::citymap::SchoolTileState>* schoolTiles);
 	/* プライベート関数 */
     bool m_is_there_crossable_object(CBAddon *addon, CoordinateStruct coordinate);
     
@@ -183,6 +197,8 @@ private:
 	
 	String m_map_file_path;
 	String m_last_load_error;
+	int m_update_world_step(int remaining, bool& mapChanged);
+	bool m_sync_save_data(String& error);
 	String m_last_save_error;
 	String m_last_build_error;
 	

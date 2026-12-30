@@ -924,6 +924,7 @@ namespace rust {
     struct ConnectableNetworkAnalysis;
     struct TimeStruct;
     struct RCOIFstruct;
+    enum class SimulationSpeed : ::std::uint8_t;
     struct SimulationSnapshot;
     struct BudgetSettings;
     struct TaxSettings;
@@ -953,6 +954,10 @@ namespace rust {
     struct ZoneAddon;
     struct ZoningInputs;
     struct ZoneBuilding;
+    struct CityStatistics;
+    struct MonthlyCityRecord;
+    struct CityInformation;
+    struct AutosaveEntry;
     struct RustCityMap;
   }
 }
@@ -1092,9 +1097,22 @@ struct RCOIFstruct final {
 };
 #endif // CXXBRIDGE1_STRUCT_rust$citymap$RCOIFstruct
 
+#ifndef CXXBRIDGE1_ENUM_rust$citymap$SimulationSpeed
+#define CXXBRIDGE1_ENUM_rust$citymap$SimulationSpeed
+enum class SimulationSpeed : ::std::uint8_t {
+  Slow = 1,
+  Normal = 4,
+  Fast = 8,
+  VeryFast = 12,
+  Maximum = 40,
+};
+#endif // CXXBRIDGE1_ENUM_rust$citymap$SimulationSpeed
+
 #ifndef CXXBRIDGE1_STRUCT_rust$citymap$SimulationSnapshot
 #define CXXBRIDGE1_STRUCT_rust$citymap$SimulationSnapshot
 struct SimulationSnapshot final {
+  bool paused CXX_DEFAULT_VALUE(false);
+  ::rust::citymap::SimulationSpeed speed;
   ::rust::citymap::TimeStruct time;
   ::std::int32_t population CXX_DEFAULT_VALUE(0);
   ::std::int32_t money CXX_DEFAULT_VALUE(0);
@@ -1260,6 +1278,7 @@ struct SimulationObjectState final {
 #ifndef CXXBRIDGE1_STRUCT_rust$citymap$SimulationUpdate
 #define CXXBRIDGE1_STRUCT_rust$citymap$SimulationUpdate
 struct SimulationUpdate final {
+  ::std::int32_t consumed_minutes CXX_DEFAULT_VALUE(0);
   ::rust::citymap::SimulationSnapshot snapshot;
   ::rust::Vec<::rust::citymap::ResidentialTileState> residential_tiles;
   ::rust::Vec<::rust::citymap::WorkPlaceTileState> work_place_tiles;
@@ -1501,6 +1520,61 @@ struct ZoneBuilding final {
 };
 #endif // CXXBRIDGE1_STRUCT_rust$citymap$ZoneBuilding
 
+#ifndef CXXBRIDGE1_STRUCT_rust$citymap$CityStatistics
+#define CXXBRIDGE1_STRUCT_rust$citymap$CityStatistics
+struct CityStatistics final {
+  ::std::int32_t population CXX_DEFAULT_VALUE(0);
+  ::std::int32_t male_population CXX_DEFAULT_VALUE(0);
+  ::std::int32_t female_population CXX_DEFAULT_VALUE(0);
+  ::std::int32_t money CXX_DEFAULT_VALUE(0);
+  ::std::int32_t approval CXX_DEFAULT_VALUE(0);
+  ::std::int64_t commercial_workers CXX_DEFAULT_VALUE(0);
+  ::std::int64_t office_workers CXX_DEFAULT_VALUE(0);
+  ::std::int64_t industrial_workers CXX_DEFAULT_VALUE(0);
+  ::std::int64_t farm_workers CXX_DEFAULT_VALUE(0);
+
+  bool operator==(CityStatistics const &) const noexcept;
+  bool operator!=(CityStatistics const &) const noexcept;
+  using IsRelocatable = ::std::true_type;
+};
+#endif // CXXBRIDGE1_STRUCT_rust$citymap$CityStatistics
+
+#ifndef CXXBRIDGE1_STRUCT_rust$citymap$MonthlyCityRecord
+#define CXXBRIDGE1_STRUCT_rust$citymap$MonthlyCityRecord
+struct MonthlyCityRecord final {
+  ::std::int32_t year CXX_DEFAULT_VALUE(0);
+  ::std::int32_t month CXX_DEFAULT_VALUE(0);
+  ::rust::citymap::CityStatistics statistics;
+
+  bool operator==(MonthlyCityRecord const &) const noexcept;
+  bool operator!=(MonthlyCityRecord const &) const noexcept;
+  using IsRelocatable = ::std::true_type;
+};
+#endif // CXXBRIDGE1_STRUCT_rust$citymap$MonthlyCityRecord
+
+#ifndef CXXBRIDGE1_STRUCT_rust$citymap$CityInformation
+#define CXXBRIDGE1_STRUCT_rust$citymap$CityInformation
+struct CityInformation final {
+  ::rust::String city_name;
+  ::rust::String mayor_name;
+  ::rust::citymap::CityStatistics statistics;
+  ::std::int64_t public_workers CXX_DEFAULT_VALUE(0);
+
+  using IsRelocatable = ::std::true_type;
+};
+#endif // CXXBRIDGE1_STRUCT_rust$citymap$CityInformation
+
+#ifndef CXXBRIDGE1_STRUCT_rust$citymap$AutosaveEntry
+#define CXXBRIDGE1_STRUCT_rust$citymap$AutosaveEntry
+struct AutosaveEntry final {
+  ::rust::String filename;
+  ::rust::String game_time;
+  ::std::int64_t modified_unix_seconds CXX_DEFAULT_VALUE(0);
+
+  using IsRelocatable = ::std::true_type;
+};
+#endif // CXXBRIDGE1_STRUCT_rust$citymap$AutosaveEntry
+
 #ifndef CXXBRIDGE1_STRUCT_rust$citymap$RustCityMap
 #define CXXBRIDGE1_STRUCT_rust$citymap$RustCityMap
 struct RustCityMap final : public ::rust::Opaque {
@@ -1514,6 +1588,11 @@ struct RustCityMap final : public ::rust::Opaque {
   ::rust::Vec<::std::int32_t> take_unfinished_isolated_connectable_ids() noexcept;
   ::rust::citymap::LoadCityResult load_city_map(::rust::String path) noexcept;
   bool commit_loaded_city_map() noexcept;
+  void use_monthly_autosave(bool enabled) noexcept;
+  ::std::int32_t simulation_step_minutes(::std::int32_t minutes) const noexcept;
+  bool autosave_pending() const noexcept;
+  void finish_monthly_autosave(::rust::String sync_error) noexcept;
+  ::rust::String take_autosave_status() noexcept;
   void clear_objects() noexcept;
   void add_object(::std::int32_t id, ::rust::String addon_en, ::rust::String orig_name, ::rust::String type_id, ::rust::String dir_id, ::std::int32_t x, ::std::int32_t y, bool visible) noexcept;
   void set_tile_basic(::std::int32_t x, ::std::int32_t y, ::std::int32_t residents, ::std::int32_t students, ::rust::String orig_name) noexcept;
@@ -1524,6 +1603,12 @@ struct RustCityMap final : public ::rust::Opaque {
   void add_tile_work_place(::std::int32_t x, ::std::int32_t y, ::std::int32_t kind, ::std::int32_t serial_number) noexcept;
   void add_tile_school(::std::int32_t x, ::std::int32_t y, ::std::int32_t kind, ::std::int32_t serial_number) noexcept;
   ::rust::citymap::SimulationSnapshot simulation_snapshot() const noexcept;
+  ::std::int32_t consume_elapsed_time(::std::uint64_t elapsed_ns) noexcept;
+  void toggle_simulation_pause() noexcept;
+  void cycle_simulation_speed() noexcept;
+  ::rust::citymap::CityInformation city_information(::rust::Slice<::rust::citymap::ResidentialTileState const> residential_tiles, ::rust::Slice<::rust::citymap::WorkPlaceTileState const> work_place_tiles, ::rust::Slice<::rust::citymap::DemandTileState const> demand_tiles) const noexcept;
+  ::std::uint64_t monthly_history_revision() const noexcept;
+  ::rust::Vec<::rust::citymap::MonthlyCityRecord> monthly_history() const noexcept;
   ::rust::citymap::SimulationSnapshot set_finance_settings(::rust::citymap::BudgetSettings budget, ::rust::citymap::TaxSettings tax) noexcept;
   void charge_construction_cost() noexcept;
   bool will_run_daily_update(::std::int32_t minutes_delta) const noexcept;
@@ -1559,6 +1644,14 @@ bool connectable_categories_match(::rust::Slice<::std::int32_t const> left, ::ru
 ::std::int32_t connectable_crossing_type(::std::int32_t first, ::std::int32_t second) noexcept;
 
 ::rust::citymap::ConnectableNetworkAnalysis analyze_connectable_network(::rust::Vec<::rust::citymap::ConnectableNetworkNode> nodes, ::rust::Vec<::rust::citymap::ConnectableNetworkEdge> edges) noexcept;
+
+bool monthly_autosave_enabled() noexcept;
+
+::rust::String set_monthly_autosave_enabled(bool enabled) noexcept;
+
+::rust::String autosave_directory() noexcept;
+
+::rust::Vec<::rust::citymap::AutosaveEntry> autosave_files() noexcept;
 } // namespace citymap
 } // namespace rust
 

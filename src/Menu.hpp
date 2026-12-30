@@ -52,11 +52,13 @@ public:
 	void update(const SimulationSnapshot& simulation, double mapZoom);
 	CBAddon* draw(bool& needUpdate, SimulationSnapshot& simulation, double& mapZoom);
 	
+	bool settingsRequested();
 	void addonMenu();
 	
 	bool rateMenu();
 	bool budgetMenu(SimulationSnapshot& simulation);
 	bool bgmMenu();
+	void drawCityInformation();
 	bool isPointerOverPopup() const;
 	int mapAreaBottom() const;
 	Optional<rust::citymap::ZoneKind> selectedZone() const;
@@ -96,6 +98,13 @@ private:
 	bool m_show_rate_menu;
 	bool m_show_budget_menu;
 	bool m_show_bgm_menu;
+	bool m_show_information_menu = false;
+	int m_information_series = 0;
+	Optional<uint64_t> m_history_revision;
+	rust::citymap::CityInformation m_city_information{};
+	rust::Vec<rust::citymap::MonthlyCityRecord> m_monthly_history;
+	double m_information_refresh_time = 0.0;
+	Rect informationPanel() const;
 	int m_bgm_scroll;
 	Rect m_popup_rect;
 	Rect m_zone_button_rect;

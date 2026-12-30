@@ -297,6 +297,87 @@ mod tests {
     }
 
     #[test]
+    fn paused_month_end_skips_finance_and_zoning_until_resumed() {
+        let mut city = city(2, 2);
+        city.simulation.time.month = 12;
+        city.simulation.time.date = 31;
+        city.simulation.time.hour = 23;
+        city.simulation.time.minutes = 59;
+        assert!(city.set_zone(tile(0, 1, false), ZoneKind::HighResidential));
+        let before = city.simulation_snapshot();
+        let tick = |city: &mut RustCityMap, elapsed_ns| {
+            let minutes = city.consume_elapsed_time(elapsed_ns);
+            let objects = if city.will_run_daily_update(minutes) {
+                vec![ffi::SimulationObjectState {
+                    object_id: 1,
+                    category_ids: vec![26],
+                    monthly_maintenance_police: 100,
+                    monthly_maintenance_fire: 0,
+                    monthly_maintenance_post: 0,
+                    monthly_maintenance_education: 0,
+                    has_monthly_maintenance_police: true,
+                    has_monthly_maintenance_fire: false,
+                    has_monthly_maintenance_post: false,
+                    has_monthly_maintenance_education: false,
+                }]
+            } else {
+                Vec::new()
+            };
+            let zoning = if city.will_run_zoning(minutes) {
+                inputs(
+                    city,
+                    &[(0, 0)],
+                    vec![addon("apartment", 19, Some(HIGH_DENSITY), 1, &[1])],
+                )
+            } else {
+                ZoningInputs::default()
+            };
+            city.update_world(
+                minutes,
+                vec![],
+                vec![],
+                vec![],
+                vec![],
+                ffi::SpecialDemandState {
+                    residential: 0,
+                    commercial: 0,
+                    office: 0,
+                    industrial: 0,
+                    farm: 0,
+                },
+                objects,
+                zoning,
+            )
+        };
+
+        city.toggle_simulation_pause();
+        city.set_simulation_speed(ffi::SimulationSpeed::Maximum);
+        let paused = tick(&mut city, 10_000_000_000);
+        assert!(paused.snapshot.paused);
+        assert_eq!(paused.snapshot.time.minutes, 59);
+        assert_eq!(paused.snapshot.time.date, 31);
+        assert_eq!(paused.snapshot.temperature, before.temperature);
+        assert_eq!(paused.snapshot.money, before.money);
+        assert!(paused.zone_buildings.is_empty());
+        assert_eq!(city.zone_at(0, 1).repr, ZoneKind::HighResidential.repr);
+        assert!(city.monthly_history().is_empty());
+
+        city.charge_construction_cost();
+        city.toggle_simulation_pause();
+        let resumed = tick(&mut city, 20_000_000).snapshot;
+        assert_eq!(
+            (resumed.time.year, resumed.time.month, resumed.time.date),
+            (2025, 1, 1)
+        );
+        assert_eq!(resumed.time.minutes, 9);
+        assert_eq!(resumed.money, before.money - 5 - 100);
+        assert_eq!(tick(&mut city, 20_000_000).snapshot.money, resumed.money);
+        let history = city.monthly_history();
+        assert_eq!(history.len(), 1);
+        assert_eq!((history[0].year, history[0].month), (2025, 1));
+    }
+
+    #[test]
     fn only_vacant_tiles_can_be_zoned_rezoned_or_cleared() {
         let mut city = city(2, 1);
         let vacant = tile(0, 0, false);
@@ -573,7 +654,11 @@ mod tests {
         assert_eq!(loaded.zone_at(2, 0).repr, ZoneKind::LowCommercial.repr);
         assert_eq!(loaded.zone_at(7, 0).repr, ZoneKind::None.repr);
 
+        loaded.set_simulation_speed(ffi::SimulationSpeed::Maximum);
+        loaded.toggle_simulation_pause();
         loaded.set_new_city_metadata("new city".into(), "Normal".into());
+        assert!(!loaded.simulation_snapshot().paused);
+        assert!(loaded.simulation_snapshot().speed == ffi::SimulationSpeed::Normal);
         loaded.bulk_set_tiles(&[basic_tile()], 1, 1);
         assert_eq!(loaded.zone_at(0, 0).repr, ZoneKind::None.repr);
     }

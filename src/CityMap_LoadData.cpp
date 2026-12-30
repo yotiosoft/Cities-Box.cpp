@@ -30,7 +30,7 @@ namespace {
 	};
 }
 
-bool CityMap::load(String loadMapFilePath) {
+bool CityMap::load(String loadMapFilePath, bool restoreAutosave) {
 	m_last_load_error.clear();
 	if (FileSystem::Extension(loadMapFilePath) != U"cbj") {
 		m_last_load_error = U"対応していないファイル形式です。";
@@ -38,7 +38,9 @@ bool CityMap::load(String loadMapFilePath) {
 	}
 
 	try {
-		return m_load_CBJ(loadMapFilePath);
+		if (!m_load_CBJ(loadMapFilePath)) return false;
+		if (restoreAutosave) m_map_file_path.clear();
+		return true;
 	}
 	catch (const std::exception& exception) {
 		m_last_load_error = U"読み込み処理中にエラーが発生しました: {}"_fmt(Unicode::FromUTF8(exception.what()));

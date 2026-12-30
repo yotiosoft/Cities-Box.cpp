@@ -953,6 +953,7 @@ namespace rust {
     struct ConnectableNetworkAnalysis;
     struct TimeStruct;
     struct RCOIFstruct;
+    enum class SimulationSpeed : ::std::uint8_t;
     struct SimulationSnapshot;
     struct BudgetSettings;
     struct TaxSettings;
@@ -982,6 +983,10 @@ namespace rust {
     struct ZoneAddon;
     struct ZoningInputs;
     struct ZoneBuilding;
+    struct CityStatistics;
+    struct MonthlyCityRecord;
+    struct CityInformation;
+    struct AutosaveEntry;
     struct RustCityMap;
   }
 }
@@ -1121,9 +1126,22 @@ struct RCOIFstruct final {
 };
 #endif // CXXBRIDGE1_STRUCT_rust$citymap$RCOIFstruct
 
+#ifndef CXXBRIDGE1_ENUM_rust$citymap$SimulationSpeed
+#define CXXBRIDGE1_ENUM_rust$citymap$SimulationSpeed
+enum class SimulationSpeed : ::std::uint8_t {
+  Slow = 1,
+  Normal = 4,
+  Fast = 8,
+  VeryFast = 12,
+  Maximum = 40,
+};
+#endif // CXXBRIDGE1_ENUM_rust$citymap$SimulationSpeed
+
 #ifndef CXXBRIDGE1_STRUCT_rust$citymap$SimulationSnapshot
 #define CXXBRIDGE1_STRUCT_rust$citymap$SimulationSnapshot
 struct SimulationSnapshot final {
+  bool paused CXX_DEFAULT_VALUE(false);
+  ::rust::citymap::SimulationSpeed speed;
   ::rust::citymap::TimeStruct time;
   ::std::int32_t population CXX_DEFAULT_VALUE(0);
   ::std::int32_t money CXX_DEFAULT_VALUE(0);
@@ -1289,6 +1307,7 @@ struct SimulationObjectState final {
 #ifndef CXXBRIDGE1_STRUCT_rust$citymap$SimulationUpdate
 #define CXXBRIDGE1_STRUCT_rust$citymap$SimulationUpdate
 struct SimulationUpdate final {
+  ::std::int32_t consumed_minutes CXX_DEFAULT_VALUE(0);
   ::rust::citymap::SimulationSnapshot snapshot;
   ::rust::Vec<::rust::citymap::ResidentialTileState> residential_tiles;
   ::rust::Vec<::rust::citymap::WorkPlaceTileState> work_place_tiles;
@@ -1530,6 +1549,61 @@ struct ZoneBuilding final {
 };
 #endif // CXXBRIDGE1_STRUCT_rust$citymap$ZoneBuilding
 
+#ifndef CXXBRIDGE1_STRUCT_rust$citymap$CityStatistics
+#define CXXBRIDGE1_STRUCT_rust$citymap$CityStatistics
+struct CityStatistics final {
+  ::std::int32_t population CXX_DEFAULT_VALUE(0);
+  ::std::int32_t male_population CXX_DEFAULT_VALUE(0);
+  ::std::int32_t female_population CXX_DEFAULT_VALUE(0);
+  ::std::int32_t money CXX_DEFAULT_VALUE(0);
+  ::std::int32_t approval CXX_DEFAULT_VALUE(0);
+  ::std::int64_t commercial_workers CXX_DEFAULT_VALUE(0);
+  ::std::int64_t office_workers CXX_DEFAULT_VALUE(0);
+  ::std::int64_t industrial_workers CXX_DEFAULT_VALUE(0);
+  ::std::int64_t farm_workers CXX_DEFAULT_VALUE(0);
+
+  bool operator==(CityStatistics const &) const noexcept;
+  bool operator!=(CityStatistics const &) const noexcept;
+  using IsRelocatable = ::std::true_type;
+};
+#endif // CXXBRIDGE1_STRUCT_rust$citymap$CityStatistics
+
+#ifndef CXXBRIDGE1_STRUCT_rust$citymap$MonthlyCityRecord
+#define CXXBRIDGE1_STRUCT_rust$citymap$MonthlyCityRecord
+struct MonthlyCityRecord final {
+  ::std::int32_t year CXX_DEFAULT_VALUE(0);
+  ::std::int32_t month CXX_DEFAULT_VALUE(0);
+  ::rust::citymap::CityStatistics statistics;
+
+  bool operator==(MonthlyCityRecord const &) const noexcept;
+  bool operator!=(MonthlyCityRecord const &) const noexcept;
+  using IsRelocatable = ::std::true_type;
+};
+#endif // CXXBRIDGE1_STRUCT_rust$citymap$MonthlyCityRecord
+
+#ifndef CXXBRIDGE1_STRUCT_rust$citymap$CityInformation
+#define CXXBRIDGE1_STRUCT_rust$citymap$CityInformation
+struct CityInformation final {
+  ::rust::String city_name;
+  ::rust::String mayor_name;
+  ::rust::citymap::CityStatistics statistics;
+  ::std::int64_t public_workers CXX_DEFAULT_VALUE(0);
+
+  using IsRelocatable = ::std::true_type;
+};
+#endif // CXXBRIDGE1_STRUCT_rust$citymap$CityInformation
+
+#ifndef CXXBRIDGE1_STRUCT_rust$citymap$AutosaveEntry
+#define CXXBRIDGE1_STRUCT_rust$citymap$AutosaveEntry
+struct AutosaveEntry final {
+  ::rust::String filename;
+  ::rust::String game_time;
+  ::std::int64_t modified_unix_seconds CXX_DEFAULT_VALUE(0);
+
+  using IsRelocatable = ::std::true_type;
+};
+#endif // CXXBRIDGE1_STRUCT_rust$citymap$AutosaveEntry
+
 #ifndef CXXBRIDGE1_STRUCT_rust$citymap$RustCityMap
 #define CXXBRIDGE1_STRUCT_rust$citymap$RustCityMap
 struct RustCityMap final : public ::rust::Opaque {
@@ -1543,6 +1617,11 @@ struct RustCityMap final : public ::rust::Opaque {
   ::rust::Vec<::std::int32_t> take_unfinished_isolated_connectable_ids() noexcept;
   ::rust::citymap::LoadCityResult load_city_map(::rust::String path) noexcept;
   bool commit_loaded_city_map() noexcept;
+  void use_monthly_autosave(bool enabled) noexcept;
+  ::std::int32_t simulation_step_minutes(::std::int32_t minutes) const noexcept;
+  bool autosave_pending() const noexcept;
+  void finish_monthly_autosave(::rust::String sync_error) noexcept;
+  ::rust::String take_autosave_status() noexcept;
   void clear_objects() noexcept;
   void add_object(::std::int32_t id, ::rust::String addon_en, ::rust::String orig_name, ::rust::String type_id, ::rust::String dir_id, ::std::int32_t x, ::std::int32_t y, bool visible) noexcept;
   void set_tile_basic(::std::int32_t x, ::std::int32_t y, ::std::int32_t residents, ::std::int32_t students, ::rust::String orig_name) noexcept;
@@ -1553,6 +1632,12 @@ struct RustCityMap final : public ::rust::Opaque {
   void add_tile_work_place(::std::int32_t x, ::std::int32_t y, ::std::int32_t kind, ::std::int32_t serial_number) noexcept;
   void add_tile_school(::std::int32_t x, ::std::int32_t y, ::std::int32_t kind, ::std::int32_t serial_number) noexcept;
   ::rust::citymap::SimulationSnapshot simulation_snapshot() const noexcept;
+  ::std::int32_t consume_elapsed_time(::std::uint64_t elapsed_ns) noexcept;
+  void toggle_simulation_pause() noexcept;
+  void cycle_simulation_speed() noexcept;
+  ::rust::citymap::CityInformation city_information(::rust::Slice<::rust::citymap::ResidentialTileState const> residential_tiles, ::rust::Slice<::rust::citymap::WorkPlaceTileState const> work_place_tiles, ::rust::Slice<::rust::citymap::DemandTileState const> demand_tiles) const noexcept;
+  ::std::uint64_t monthly_history_revision() const noexcept;
+  ::rust::Vec<::rust::citymap::MonthlyCityRecord> monthly_history() const noexcept;
   ::rust::citymap::SimulationSnapshot set_finance_settings(::rust::citymap::BudgetSettings budget, ::rust::citymap::TaxSettings tax) noexcept;
   void charge_construction_cost() noexcept;
   bool will_run_daily_update(::std::int32_t minutes_delta) const noexcept;
@@ -1574,6 +1659,8 @@ private:
 #endif // CXXBRIDGE1_STRUCT_rust$citymap$RustCityMap
 
 extern "C" {
+bool rust$citymap$cxxbridge1$192$CityStatistics$operator$eq(CityStatistics const &, CityStatistics const &) noexcept;
+bool rust$citymap$cxxbridge1$192$MonthlyCityRecord$operator$eq(MonthlyCityRecord const &, MonthlyCityRecord const &) noexcept;
 ::std::size_t rust$citymap$cxxbridge1$192$RustCityMap$operator$sizeof() noexcept;
 ::std::size_t rust$citymap$cxxbridge1$192$RustCityMap$operator$alignof() noexcept;
 
@@ -1613,6 +1700,24 @@ void rust$citymap$cxxbridge1$192$RustCityMap$load_city_map(::rust::citymap::Rust
 
 bool rust$citymap$cxxbridge1$192$RustCityMap$commit_loaded_city_map(::rust::citymap::RustCityMap &self) noexcept;
 
+bool rust$citymap$cxxbridge1$192$monthly_autosave_enabled() noexcept;
+
+void rust$citymap$cxxbridge1$192$set_monthly_autosave_enabled(bool enabled, ::rust::String *return$) noexcept;
+
+void rust$citymap$cxxbridge1$192$autosave_directory(::rust::String *return$) noexcept;
+
+void rust$citymap$cxxbridge1$192$autosave_files(::rust::Vec<::rust::citymap::AutosaveEntry> *return$) noexcept;
+
+void rust$citymap$cxxbridge1$192$RustCityMap$use_monthly_autosave(::rust::citymap::RustCityMap &self, bool enabled) noexcept;
+
+::std::int32_t rust$citymap$cxxbridge1$192$RustCityMap$simulation_step_minutes(::rust::citymap::RustCityMap const &self, ::std::int32_t minutes) noexcept;
+
+bool rust$citymap$cxxbridge1$192$RustCityMap$autosave_pending(::rust::citymap::RustCityMap const &self) noexcept;
+
+void rust$citymap$cxxbridge1$192$RustCityMap$finish_monthly_autosave(::rust::citymap::RustCityMap &self, ::rust::String *sync_error) noexcept;
+
+void rust$citymap$cxxbridge1$192$RustCityMap$take_autosave_status(::rust::citymap::RustCityMap &self, ::rust::String *return$) noexcept;
+
 void rust$citymap$cxxbridge1$192$RustCityMap$clear_objects(::rust::citymap::RustCityMap &self) noexcept;
 
 void rust$citymap$cxxbridge1$192$RustCityMap$add_object(::rust::citymap::RustCityMap &self, ::std::int32_t id, ::rust::String *addon_en, ::rust::String *orig_name, ::rust::String *type_id, ::rust::String *dir_id, ::std::int32_t x, ::std::int32_t y, bool visible) noexcept;
@@ -1633,6 +1738,18 @@ void rust$citymap$cxxbridge1$192$RustCityMap$add_tile_school(::rust::citymap::Ru
 
 void rust$citymap$cxxbridge1$192$RustCityMap$simulation_snapshot(::rust::citymap::RustCityMap const &self, ::rust::citymap::SimulationSnapshot *return$) noexcept;
 
+::std::int32_t rust$citymap$cxxbridge1$192$RustCityMap$consume_elapsed_time(::rust::citymap::RustCityMap &self, ::std::uint64_t elapsed_ns) noexcept;
+
+void rust$citymap$cxxbridge1$192$RustCityMap$toggle_simulation_pause(::rust::citymap::RustCityMap &self) noexcept;
+
+void rust$citymap$cxxbridge1$192$RustCityMap$cycle_simulation_speed(::rust::citymap::RustCityMap &self) noexcept;
+
+void rust$citymap$cxxbridge1$192$RustCityMap$city_information(::rust::citymap::RustCityMap const &self, ::rust::Slice<::rust::citymap::ResidentialTileState const> residential_tiles, ::rust::Slice<::rust::citymap::WorkPlaceTileState const> work_place_tiles, ::rust::Slice<::rust::citymap::DemandTileState const> demand_tiles, ::rust::citymap::CityInformation *return$) noexcept;
+
+::std::uint64_t rust$citymap$cxxbridge1$192$RustCityMap$monthly_history_revision(::rust::citymap::RustCityMap const &self) noexcept;
+
+void rust$citymap$cxxbridge1$192$RustCityMap$monthly_history(::rust::citymap::RustCityMap const &self, ::rust::Vec<::rust::citymap::MonthlyCityRecord> *return$) noexcept;
+
 void rust$citymap$cxxbridge1$192$RustCityMap$set_finance_settings(::rust::citymap::RustCityMap &self, ::rust::citymap::BudgetSettings *budget, ::rust::citymap::TaxSettings *tax, ::rust::citymap::SimulationSnapshot *return$) noexcept;
 
 void rust$citymap$cxxbridge1$192$RustCityMap$charge_construction_cost(::rust::citymap::RustCityMap &self) noexcept;
@@ -1651,6 +1768,22 @@ bool rust$citymap$cxxbridge1$192$RustCityMap$save_to_file(::rust::citymap::RustC
 
 void rust$citymap$cxxbridge1$192$RustCityMap$save_to_file_with_error(::rust::citymap::RustCityMap const &self, ::rust::String *path, ::rust::String *return$) noexcept;
 } // extern "C"
+
+bool CityStatistics::operator==(CityStatistics const &rhs) const noexcept {
+  return rust$citymap$cxxbridge1$192$CityStatistics$operator$eq(*this, rhs);
+}
+
+bool CityStatistics::operator!=(CityStatistics const &rhs) const noexcept {
+  return !(*this == rhs);
+}
+
+bool MonthlyCityRecord::operator==(MonthlyCityRecord const &rhs) const noexcept {
+  return rust$citymap$cxxbridge1$192$MonthlyCityRecord$operator$eq(*this, rhs);
+}
+
+bool MonthlyCityRecord::operator!=(MonthlyCityRecord const &rhs) const noexcept {
+  return !(*this == rhs);
+}
 
 ::std::size_t RustCityMap::layout::size() noexcept {
   return rust$citymap$cxxbridge1$192$RustCityMap$operator$sizeof();
@@ -1754,6 +1887,50 @@ bool RustCityMap::commit_loaded_city_map() noexcept {
   return rust$citymap$cxxbridge1$192$RustCityMap$commit_loaded_city_map(*this);
 }
 
+bool monthly_autosave_enabled() noexcept {
+  return rust$citymap$cxxbridge1$192$monthly_autosave_enabled();
+}
+
+::rust::String set_monthly_autosave_enabled(bool enabled) noexcept {
+  ::rust::MaybeUninit<::rust::String> return$;
+  rust$citymap$cxxbridge1$192$set_monthly_autosave_enabled(enabled, &return$.value);
+  return ::std::move(return$.value);
+}
+
+::rust::String autosave_directory() noexcept {
+  ::rust::MaybeUninit<::rust::String> return$;
+  rust$citymap$cxxbridge1$192$autosave_directory(&return$.value);
+  return ::std::move(return$.value);
+}
+
+::rust::Vec<::rust::citymap::AutosaveEntry> autosave_files() noexcept {
+  ::rust::MaybeUninit<::rust::Vec<::rust::citymap::AutosaveEntry>> return$;
+  rust$citymap$cxxbridge1$192$autosave_files(&return$.value);
+  return ::std::move(return$.value);
+}
+
+void RustCityMap::use_monthly_autosave(bool enabled) noexcept {
+  rust$citymap$cxxbridge1$192$RustCityMap$use_monthly_autosave(*this, enabled);
+}
+
+::std::int32_t RustCityMap::simulation_step_minutes(::std::int32_t minutes) const noexcept {
+  return rust$citymap$cxxbridge1$192$RustCityMap$simulation_step_minutes(*this, minutes);
+}
+
+bool RustCityMap::autosave_pending() const noexcept {
+  return rust$citymap$cxxbridge1$192$RustCityMap$autosave_pending(*this);
+}
+
+void RustCityMap::finish_monthly_autosave(::rust::String sync_error) noexcept {
+  rust$citymap$cxxbridge1$192$RustCityMap$finish_monthly_autosave(*this, &sync_error);
+}
+
+::rust::String RustCityMap::take_autosave_status() noexcept {
+  ::rust::MaybeUninit<::rust::String> return$;
+  rust$citymap$cxxbridge1$192$RustCityMap$take_autosave_status(*this, &return$.value);
+  return ::std::move(return$.value);
+}
+
 void RustCityMap::clear_objects() noexcept {
   rust$citymap$cxxbridge1$192$RustCityMap$clear_objects(*this);
 }
@@ -1799,6 +1976,34 @@ void RustCityMap::add_tile_school(::std::int32_t x, ::std::int32_t y, ::std::int
 ::rust::citymap::SimulationSnapshot RustCityMap::simulation_snapshot() const noexcept {
   ::rust::MaybeUninit<::rust::citymap::SimulationSnapshot> return$;
   rust$citymap$cxxbridge1$192$RustCityMap$simulation_snapshot(*this, &return$.value);
+  return ::std::move(return$.value);
+}
+
+::std::int32_t RustCityMap::consume_elapsed_time(::std::uint64_t elapsed_ns) noexcept {
+  return rust$citymap$cxxbridge1$192$RustCityMap$consume_elapsed_time(*this, elapsed_ns);
+}
+
+void RustCityMap::toggle_simulation_pause() noexcept {
+  rust$citymap$cxxbridge1$192$RustCityMap$toggle_simulation_pause(*this);
+}
+
+void RustCityMap::cycle_simulation_speed() noexcept {
+  rust$citymap$cxxbridge1$192$RustCityMap$cycle_simulation_speed(*this);
+}
+
+::rust::citymap::CityInformation RustCityMap::city_information(::rust::Slice<::rust::citymap::ResidentialTileState const> residential_tiles, ::rust::Slice<::rust::citymap::WorkPlaceTileState const> work_place_tiles, ::rust::Slice<::rust::citymap::DemandTileState const> demand_tiles) const noexcept {
+  ::rust::MaybeUninit<::rust::citymap::CityInformation> return$;
+  rust$citymap$cxxbridge1$192$RustCityMap$city_information(*this, residential_tiles, work_place_tiles, demand_tiles, &return$.value);
+  return ::std::move(return$.value);
+}
+
+::std::uint64_t RustCityMap::monthly_history_revision() const noexcept {
+  return rust$citymap$cxxbridge1$192$RustCityMap$monthly_history_revision(*this);
+}
+
+::rust::Vec<::rust::citymap::MonthlyCityRecord> RustCityMap::monthly_history() const noexcept {
+  ::rust::MaybeUninit<::rust::Vec<::rust::citymap::MonthlyCityRecord>> return$;
+  rust$citymap$cxxbridge1$192$RustCityMap$monthly_history(*this, &return$.value);
   return ::std::move(return$.value);
 }
 
@@ -2004,6 +2209,15 @@ void cxxbridge1$rust_vec$rust$citymap$ConnectableNetworkEdge$reserve_total(::rus
 void cxxbridge1$rust_vec$rust$citymap$ConnectableNetworkEdge$set_len(::rust::Vec<::rust::citymap::ConnectableNetworkEdge> *ptr, ::std::size_t len) noexcept;
 void cxxbridge1$rust_vec$rust$citymap$ConnectableNetworkEdge$truncate(::rust::Vec<::rust::citymap::ConnectableNetworkEdge> *ptr, ::std::size_t len) noexcept;
 
+void cxxbridge1$rust_vec$rust$citymap$AutosaveEntry$new(::rust::Vec<::rust::citymap::AutosaveEntry> const *ptr) noexcept;
+void cxxbridge1$rust_vec$rust$citymap$AutosaveEntry$drop(::rust::Vec<::rust::citymap::AutosaveEntry> *ptr) noexcept;
+::std::size_t cxxbridge1$rust_vec$rust$citymap$AutosaveEntry$len(::rust::Vec<::rust::citymap::AutosaveEntry> const *ptr) noexcept;
+::std::size_t cxxbridge1$rust_vec$rust$citymap$AutosaveEntry$capacity(::rust::Vec<::rust::citymap::AutosaveEntry> const *ptr) noexcept;
+::rust::citymap::AutosaveEntry const *cxxbridge1$rust_vec$rust$citymap$AutosaveEntry$data(::rust::Vec<::rust::citymap::AutosaveEntry> const *ptr) noexcept;
+void cxxbridge1$rust_vec$rust$citymap$AutosaveEntry$reserve_total(::rust::Vec<::rust::citymap::AutosaveEntry> *ptr, ::std::size_t new_cap) noexcept;
+void cxxbridge1$rust_vec$rust$citymap$AutosaveEntry$set_len(::rust::Vec<::rust::citymap::AutosaveEntry> *ptr, ::std::size_t len) noexcept;
+void cxxbridge1$rust_vec$rust$citymap$AutosaveEntry$truncate(::rust::Vec<::rust::citymap::AutosaveEntry> *ptr, ::std::size_t len) noexcept;
+
 void cxxbridge1$rust_vec$rust$citymap$TileRateState$new(::rust::Vec<::rust::citymap::TileRateState> const *ptr) noexcept;
 void cxxbridge1$rust_vec$rust$citymap$TileRateState$drop(::rust::Vec<::rust::citymap::TileRateState> *ptr) noexcept;
 ::std::size_t cxxbridge1$rust_vec$rust$citymap$TileRateState$len(::rust::Vec<::rust::citymap::TileRateState> const *ptr) noexcept;
@@ -2021,6 +2235,15 @@ void cxxbridge1$rust_vec$rust$citymap$RateEffect$drop(::rust::Vec<::rust::cityma
 void cxxbridge1$rust_vec$rust$citymap$RateEffect$reserve_total(::rust::Vec<::rust::citymap::RateEffect> *ptr, ::std::size_t new_cap) noexcept;
 void cxxbridge1$rust_vec$rust$citymap$RateEffect$set_len(::rust::Vec<::rust::citymap::RateEffect> *ptr, ::std::size_t len) noexcept;
 void cxxbridge1$rust_vec$rust$citymap$RateEffect$truncate(::rust::Vec<::rust::citymap::RateEffect> *ptr, ::std::size_t len) noexcept;
+
+void cxxbridge1$rust_vec$rust$citymap$MonthlyCityRecord$new(::rust::Vec<::rust::citymap::MonthlyCityRecord> const *ptr) noexcept;
+void cxxbridge1$rust_vec$rust$citymap$MonthlyCityRecord$drop(::rust::Vec<::rust::citymap::MonthlyCityRecord> *ptr) noexcept;
+::std::size_t cxxbridge1$rust_vec$rust$citymap$MonthlyCityRecord$len(::rust::Vec<::rust::citymap::MonthlyCityRecord> const *ptr) noexcept;
+::std::size_t cxxbridge1$rust_vec$rust$citymap$MonthlyCityRecord$capacity(::rust::Vec<::rust::citymap::MonthlyCityRecord> const *ptr) noexcept;
+::rust::citymap::MonthlyCityRecord const *cxxbridge1$rust_vec$rust$citymap$MonthlyCityRecord$data(::rust::Vec<::rust::citymap::MonthlyCityRecord> const *ptr) noexcept;
+void cxxbridge1$rust_vec$rust$citymap$MonthlyCityRecord$reserve_total(::rust::Vec<::rust::citymap::MonthlyCityRecord> *ptr, ::std::size_t new_cap) noexcept;
+void cxxbridge1$rust_vec$rust$citymap$MonthlyCityRecord$set_len(::rust::Vec<::rust::citymap::MonthlyCityRecord> *ptr, ::std::size_t len) noexcept;
+void cxxbridge1$rust_vec$rust$citymap$MonthlyCityRecord$truncate(::rust::Vec<::rust::citymap::MonthlyCityRecord> *ptr, ::std::size_t len) noexcept;
 
 void cxxbridge1$rust_vec$rust$citymap$DemandTileState$new(::rust::Vec<::rust::citymap::DemandTileState> const *ptr) noexcept;
 void cxxbridge1$rust_vec$rust$citymap$DemandTileState$drop(::rust::Vec<::rust::citymap::DemandTileState> *ptr) noexcept;
@@ -2568,6 +2791,38 @@ void Vec<::rust::citymap::ConnectableNetworkEdge>::truncate(::std::size_t len) {
   return cxxbridge1$rust_vec$rust$citymap$ConnectableNetworkEdge$truncate(this, len);
 }
 template <>
+Vec<::rust::citymap::AutosaveEntry>::Vec() noexcept {
+  cxxbridge1$rust_vec$rust$citymap$AutosaveEntry$new(this);
+}
+template <>
+void Vec<::rust::citymap::AutosaveEntry>::drop() noexcept {
+  return cxxbridge1$rust_vec$rust$citymap$AutosaveEntry$drop(this);
+}
+template <>
+::std::size_t Vec<::rust::citymap::AutosaveEntry>::size() const noexcept {
+  return cxxbridge1$rust_vec$rust$citymap$AutosaveEntry$len(this);
+}
+template <>
+::std::size_t Vec<::rust::citymap::AutosaveEntry>::capacity() const noexcept {
+  return cxxbridge1$rust_vec$rust$citymap$AutosaveEntry$capacity(this);
+}
+template <>
+::rust::citymap::AutosaveEntry const *Vec<::rust::citymap::AutosaveEntry>::data() const noexcept {
+  return cxxbridge1$rust_vec$rust$citymap$AutosaveEntry$data(this);
+}
+template <>
+void Vec<::rust::citymap::AutosaveEntry>::reserve_total(::std::size_t new_cap) noexcept {
+  return cxxbridge1$rust_vec$rust$citymap$AutosaveEntry$reserve_total(this, new_cap);
+}
+template <>
+void Vec<::rust::citymap::AutosaveEntry>::set_len(::std::size_t len) noexcept {
+  return cxxbridge1$rust_vec$rust$citymap$AutosaveEntry$set_len(this, len);
+}
+template <>
+void Vec<::rust::citymap::AutosaveEntry>::truncate(::std::size_t len) {
+  return cxxbridge1$rust_vec$rust$citymap$AutosaveEntry$truncate(this, len);
+}
+template <>
 Vec<::rust::citymap::TileRateState>::Vec() noexcept {
   cxxbridge1$rust_vec$rust$citymap$TileRateState$new(this);
 }
@@ -2630,6 +2885,38 @@ void Vec<::rust::citymap::RateEffect>::set_len(::std::size_t len) noexcept {
 template <>
 void Vec<::rust::citymap::RateEffect>::truncate(::std::size_t len) {
   return cxxbridge1$rust_vec$rust$citymap$RateEffect$truncate(this, len);
+}
+template <>
+Vec<::rust::citymap::MonthlyCityRecord>::Vec() noexcept {
+  cxxbridge1$rust_vec$rust$citymap$MonthlyCityRecord$new(this);
+}
+template <>
+void Vec<::rust::citymap::MonthlyCityRecord>::drop() noexcept {
+  return cxxbridge1$rust_vec$rust$citymap$MonthlyCityRecord$drop(this);
+}
+template <>
+::std::size_t Vec<::rust::citymap::MonthlyCityRecord>::size() const noexcept {
+  return cxxbridge1$rust_vec$rust$citymap$MonthlyCityRecord$len(this);
+}
+template <>
+::std::size_t Vec<::rust::citymap::MonthlyCityRecord>::capacity() const noexcept {
+  return cxxbridge1$rust_vec$rust$citymap$MonthlyCityRecord$capacity(this);
+}
+template <>
+::rust::citymap::MonthlyCityRecord const *Vec<::rust::citymap::MonthlyCityRecord>::data() const noexcept {
+  return cxxbridge1$rust_vec$rust$citymap$MonthlyCityRecord$data(this);
+}
+template <>
+void Vec<::rust::citymap::MonthlyCityRecord>::reserve_total(::std::size_t new_cap) noexcept {
+  return cxxbridge1$rust_vec$rust$citymap$MonthlyCityRecord$reserve_total(this, new_cap);
+}
+template <>
+void Vec<::rust::citymap::MonthlyCityRecord>::set_len(::std::size_t len) noexcept {
+  return cxxbridge1$rust_vec$rust$citymap$MonthlyCityRecord$set_len(this, len);
+}
+template <>
+void Vec<::rust::citymap::MonthlyCityRecord>::truncate(::std::size_t len) {
+  return cxxbridge1$rust_vec$rust$citymap$MonthlyCityRecord$truncate(this, len);
 }
 template <>
 Vec<::rust::citymap::DemandTileState>::Vec() noexcept {

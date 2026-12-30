@@ -1,9 +1,13 @@
 use super::random::SimulationRandomSource;
+use super::time_control::TimeControl;
 use crate::citymap::ffi;
 
 pub(crate) struct SimulationState {
+    pub(crate) time_control: TimeControl,
     pub(crate) time: ffi::TimeStruct,
     pub(crate) population: i32,
+    pub(crate) monthly_history: Vec<ffi::MonthlyCityRecord>,
+    pub(super) monthly_history_revision: u64,
     pub(crate) money: i32,
     pub(crate) temperature: i32,
     pub(crate) demand: ffi::RCOIFstruct,
@@ -21,6 +25,7 @@ pub(crate) struct SimulationState {
 impl SimulationState {
     pub(crate) fn new() -> Self {
         Self {
+            time_control: TimeControl::default(),
             time: ffi::TimeStruct {
                 year: 2024,
                 month: 1,
@@ -29,6 +34,8 @@ impl SimulationState {
                 minutes: 0,
             },
             population: 0,
+            monthly_history: Vec::new(),
+            monthly_history_revision: 0,
             money: 100_000,
             temperature: 20,
             demand: ffi::RCOIFstruct {
@@ -52,6 +59,8 @@ impl SimulationState {
 
     pub(super) fn snapshot(&self) -> ffi::SimulationSnapshot {
         ffi::SimulationSnapshot {
+            paused: self.time_control.paused,
+            speed: self.time_control.speed,
             time: self.time.clone(),
             population: self.population,
             money: self.money,
@@ -137,6 +146,7 @@ impl SimulationState {
             self.update_daily_employment(residential_tiles, work_place_tiles, school_tiles, random);
             if self.time.date == 1 {
                 self.update_monthly_finances(work_place_tiles, simulation_objects);
+                self.record_month(residential_tiles, work_place_tiles, demand_tiles);
             }
             self.update_daily_demand(demand_tiles, work_place_tiles, special_demand, random);
         }
@@ -221,6 +231,39 @@ mod tests {
             ),
             (2024, 3, 2, 13, 30)
         );
+    }
+
+    #[test]
+    fn settles_finances_once_per_month_across_multiple_boundaries() {
+        let mut state = state_at(2023, 12, 31, 23, 59);
+        let money = state.money;
+        let objects = [ffi::SimulationObjectState {
+            object_id: 1,
+            category_ids: vec![26],
+            monthly_maintenance_police: 100,
+            monthly_maintenance_fire: 0,
+            monthly_maintenance_post: 0,
+            monthly_maintenance_education: 0,
+            has_monthly_maintenance_police: true,
+            has_monthly_maintenance_fire: false,
+            has_monthly_maintenance_post: false,
+            has_monthly_maintenance_education: false,
+        }];
+        let days = state.update_world_with_source(
+            (1 + 31 + 29) * 24 * 60,
+            &mut [],
+            &mut [],
+            &mut [],
+            &[],
+            &objects,
+            &mut FixedRandom::new([]),
+        );
+        assert_eq!(days, 61);
+        assert_eq!(
+            (state.time.year, state.time.month, state.time.date),
+            (2024, 3, 1)
+        );
+        assert_eq!(state.money, money - 300);
     }
 
     #[test]

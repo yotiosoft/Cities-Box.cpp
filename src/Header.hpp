@@ -47,7 +47,6 @@ namespace UIConfig {
 	inline constexpr int AddonMenuDetailsHeight = 68;
 	inline constexpr int AddonMenuTextGap = 6;
 	inline constexpr int AddonCategoryButtonGap = 4;
-	inline constexpr int RatePopupButtonStep = 36;
 
 	constexpr int scaleIcon(const int size) {
 		return ((size * 3 + 1) / 2);
@@ -70,7 +69,6 @@ namespace UIConfig {
 	inline constexpr int AddonMenuDetailsHeight = 38;
 	inline constexpr int AddonMenuTextGap = 2;
 	inline constexpr int AddonCategoryButtonGap = 0;
-	inline constexpr int RatePopupButtonStep = 32;
 
 	constexpr int scaleIcon(const int size) {
 		return size;

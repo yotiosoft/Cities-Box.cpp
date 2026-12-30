@@ -42,7 +42,7 @@ public:
 	
 	// 効果を取得
 	map<RateID::Type, int> getRate();
-	int getRate(RateID::Type rate_id);
+	int getRate(RateID::Type rate_id) const;
 	
 	// 引数のアドオンがタイル上に存在するか？
 	bool hasAddon(CBAddon* addon_p);
@@ -55,9 +55,11 @@ public:
 	Object* getObjectP(String arg_addon_name, NameMode::Type arg_name_mode);
 	Array<Object*> getObjectsP(CategoryID::Type category_id);
 	Array<ObjectStruct> getObjectStructs();
+	const Array<ObjectStruct>& objects() const { return m_objects; }
 	int countObjects();
 	
 	// 描画
+	static Color rateColor(RateID::Type rate, int value);
 	void draw(RateID::Type arg_show_rate_id, PositionStruct arg_draw_position, TimeStruct arg_time);
 	
 	// 特定のオブジェクトを削除
@@ -92,7 +94,6 @@ public:
 private:
 	// プライベート関数
 	// 各率を表示するときの色を取得
-	Color m_get_rate_color(int rate, bool upper, int standard);
 	
 	// オブジェクト同士のカテゴリの一致
 	bool m_is_objects_category_match(Object* obj1, Object* obj2);

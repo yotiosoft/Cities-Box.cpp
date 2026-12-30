@@ -9,6 +9,9 @@
 
 namespace {
 	static_assert(CategoryID::Connectable == 1);
+	static_assert(CategoryID::Road == 2);
+	static_assert(CategoryID::Railroad == 6);
+	static_assert(CategoryID::Waterway == 9);
 	static_assert(CategoryID::ObjectType == 16);
 	static_assert(CategoryID::HighDensity == 17);
 	static_assert(CategoryID::LowDensity == 18);
@@ -19,6 +22,7 @@ namespace {
 	static_assert(CategoryID::Office == 21);
 	static_assert(CategoryID::Industrial == 22);
 	static_assert(CategoryID::Farm == 23);
+	static_assert(CategoryID::Public == 24);
 	static_assert(CategoryID::FireDepartment == 25);
 	static_assert(CategoryID::Police == 26);
 	static_assert(CategoryID::PostOffice == 27);
@@ -40,6 +44,15 @@ rust::citymap::CityInformation CityMap::cityInformation() {
 		{demandTiles.data(), demandTiles.size()});
 }
 
+rust::citymap::DemandTileState CityMap::m_demand_tile(const Tile& tile) {
+	return {
+		tile.getRate(RateID::LandPrice),
+		tile.getRate(RateID::CrimeRate),
+		tile.getRate(RateID::EducationRate),
+		tile.getRate(RateID::NoiseRate),
+	};
+}
+
 void CityMap::m_collect_simulation_tiles(
 	rust::Vec<rust::citymap::ResidentialTileState>& residentialTiles,
 	rust::Vec<rust::citymap::WorkPlaceTileState>& workPlaceTiles,
@@ -49,12 +62,7 @@ void CityMap::m_collect_simulation_tiles(
 	for (int y = 0; y < m_map_size.y; ++y) {
 		for (int x = 0; x < m_map_size.x; ++x) {
 			Tile& tile = m_tiles[y][x];
-			rust::citymap::DemandTileState demandState;
-			demandState.land_price = tile.getRate(RateID::LandPrice);
-			demandState.crime_rate = tile.getRate(RateID::CrimeRate);
-			demandState.education_rate = tile.getRate(RateID::EducationRate);
-			demandState.noise_rate = tile.getRate(RateID::NoiseRate);
-			demandTiles.push_back(std::move(demandState));
+			demandTiles.push_back(m_demand_tile(tile));
 			Object* residentialObject = tile.hasCategory(CategoryID::Residential);
 			if (residentialObject != nullptr && residentialObject->getAddonP() != nullptr) {
 				rust::citymap::ResidentialTileState state;

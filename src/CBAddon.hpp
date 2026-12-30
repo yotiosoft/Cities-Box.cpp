@@ -70,7 +70,7 @@ public:
     bool isCorrectCondition(TypeID::Type type_id, DirectionID::Type direction_id);
 	
 	// カテゴリを取得
-	Array<CategoryID::Type> getCategories();
+	const Array<CategoryID::Type>& getCategories() const;
     
     // 接続可能オブジェクトのカテゴリを取得
     CategoryID::Type getMainConnectableCategory();

@@ -18,6 +18,16 @@
 #include "ConnectableObject.hpp"
 #include <rs-citymap.h>
 
+enum class StatisticsView {
+    None,
+    District,
+    LandPrice,
+    Crime,
+    Education,
+    Happiness,
+    Noise,
+};
+
 class CityMap {
 public:
 	struct BuildingOverview {
@@ -89,7 +99,7 @@ public:
     PositionStruct coordinateToPosition(CoordinateStruct coordinate, CameraStruct camera);
 	
 	// レート表示モード
-	void setShowRate(RateID::Type effect_id);
+	void setStatisticsView(StatisticsView view);
 	
 	// マップ保存
 	bool save(bool exportToBrowser = true);
@@ -109,6 +119,9 @@ public:
 	void cycleSimulationSpeed() { m_rust_core->cycle_simulation_speed(); }
 	bool setZone(CoordinateStruct coordinate, rust::citymap::ZoneKind zone);
 	static Color zoneColor(rust::citymap::ZoneKind zone);
+	static Color districtColor(rust::citymap::DistrictKind district);
+	static Color happinessColor(int happiness);
+	static Color noiseColor(rust::citymap::NoiseBand band);
 	SimulationSnapshot getSimulationSnapshot() {
 		return m_rust_core->simulation_snapshot();
 	}
@@ -202,7 +215,8 @@ private:
 	String m_last_save_error;
 	String m_last_build_error;
 	
-	RateID::Type m_show_rate = RateID::None;
+	static rust::citymap::DemandTileState m_demand_tile(const Tile& tile);
+	StatisticsView m_statistics_view = StatisticsView::None;
 };
 
 #endif /* CityMap_hpp */

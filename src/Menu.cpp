@@ -100,11 +100,7 @@ void Menu::set(PositionStruct newPosition, Size newSize, CityMap* newMap, Sound*
 	m_effect_icons[U"tourist_attraction"] = Texture(Icon(IconFont::Tourist, 16));
 	m_effect_icons[U"radio"] = Texture(Icon(IconFont::Radio, 16));
 	*/
-	// レート表示用ボタン
-	m_rate_button[RateID::LandPrice].set(IconFont::LandPrice, 16, 16, PositionStruct{0, 0});
-	m_rate_button[RateID::CrimeRate].set(IconFont::Crime, 16, 16, PositionStruct{0, 0});
-	m_rate_button[RateID::EducationRate].set(IconFont::Education, 16, 16, PositionStruct{0, 0});
-	m_rate_button[RateID::HappinessRate].set(IconFont::Happiness, 16, 16, PositionStruct{0, 0});
+
 }
 
 void Menu::releaseBeforeButton(MenuMode::Type beforeSelectedButton) {
@@ -617,7 +613,8 @@ Rect Menu::zoningPanel() const {
 
 bool Menu::isPointerOverPopup() const {
 	return (m_show_information_menu && informationPanel().mouseOver())
-		|| ((m_show_rate_menu || m_show_budget_menu || m_show_bgm_menu) && m_popup_rect.mouseOver())
+		|| (m_show_rate_menu && ratePanel().mouseOver())
+		|| ((m_show_budget_menu || m_show_bgm_menu) && m_popup_rect.mouseOver())
 		|| (m_menu_mode == MenuMode::Zoning && zoningPanel().mouseOver());
 }
 
@@ -630,7 +627,8 @@ int Menu::mapAreaBottom() const {
 #if SIV3D_PLATFORM(WEB)
 Rect Menu::activePopupRect() const {
 	if (m_show_information_menu) return informationPanel();
-	return (m_show_rate_menu || m_show_budget_menu || m_show_bgm_menu) ? m_popup_rect : Rect{};
+	if (m_show_rate_menu) return ratePanel();
+	return (m_show_budget_menu || m_show_bgm_menu) ? m_popup_rect : Rect{};
 }
 #endif
 
@@ -1065,100 +1063,85 @@ void Menu::addonMenu() {
 	}
 }
 
+Rect Menu::ratePanel() const {
+	const int width = Min(420, Scene::Width());
+	const int height = 122;
+	const int buttonX = m_position.x + static_cast<int>(m_button.at(U"rate").getHitbox().center().x);
+	return Rect(Clamp(buttonX - width / 2, 0, Scene::Width() - width),
+		Max(0, mapAreaBottom() - height), width, height);
+}
+
 bool Menu::rateMenu() {
-	const int buttonStep = UIConfig::RatePopupButtonStep;
-	const int panelWidth = buttonStep * 4;
-	const int panelHeight = 32 * 3;
-	const int rateCenterX = m_position.x + static_cast<int>(m_button[U"rate"].getHitbox().center().x);
-	const int left = Clamp(rateCenterX - panelWidth / 2, 0, Scene::Width() - panelWidth);
-	const int top = m_position.y - panelHeight;
-	m_popup_rect = Rect(left, top, panelWidth, panelHeight);
-	m_popup_rect.draw(Color(100, 100, 100));
-	
-	m_rate_button[RateID::LandPrice].put(PositionStruct{left + 7, top + 5});
-	m_rate_button[RateID::CrimeRate].put(PositionStruct{left + 7 + buttonStep, top + 5});
-	m_rate_button[RateID::EducationRate].put(PositionStruct{left + 7 + buttonStep * 2, top + 5});
-	m_rate_button[RateID::HappinessRate].put(PositionStruct{left + 7 + buttonStep * 3, top + 5});
-	
-	if (m_rate_button[RateID::LandPrice].push()) {
-		if (m_show_rate_id != RateID::LandPrice) {
-			m_show_rate_id = RateID::LandPrice;
-			for (auto b = m_rate_button.begin(); b != m_rate_button.end(); b++) {
-				if (b->first != m_show_rate_id) {
-					b->second.release();
-				}
-			}
-			
-			m_map->setShowRate(m_show_rate_id);
-			return true;
+	using rust::citymap::DistrictKind;
+	using rust::citymap::NoiseBand;
+	const std::pair<StatisticsView, StringView> choices[] = {
+		{StatisticsView::District, U"地区種別"}, {StatisticsView::LandPrice, U"地価"},
+		{StatisticsView::Crime, U"犯罪率"}, {StatisticsView::Education, U"教育度"},
+		{StatisticsView::Happiness, U"幸福度"}, {StatisticsView::Noise, U"騒音"},
+		{StatisticsView::None, U"通常表示"},
+	};
+	const Rect panel = ratePanel();
+	panel.draw(Color(45, 52, 54));
+	const int buttonWidth = (panel.w - 16) / 4;
+	bool changed = false;
+	for (int i = 0; i < static_cast<int>(std::size(choices)); ++i) {
+		const auto [view, label] = choices[i];
+		const Rect button(panel.x + 8 + (i % 4) * buttonWidth, panel.y + 6 + (i / 4) * 32,
+			buttonWidth - 4, 28);
+		if (button.leftClicked()) {
+			m_statistics_view = m_statistics_view == view ? StatisticsView::None : view;
+			m_map->setStatisticsView(m_statistics_view);
+			changed = true;
 		}
-		else {
-			m_show_rate_id = RateID::None;
-			m_map->setShowRate(m_show_rate_id);
-			m_rate_button[RateID::LandPrice].release();
-			return true;
-		}
+		button.draw(m_statistics_view == view ? Color(9, 105, 180) : Color(59, 68, 71));
+		(*m_font12)(label).drawAt(button.center(), Palette::White);
 	}
-	
-	if (m_rate_button[RateID::CrimeRate].push()) {
-		if (m_show_rate_id != RateID::CrimeRate) {
-			m_show_rate_id = RateID::CrimeRate;
-			for (auto b = m_rate_button.begin(); b != m_rate_button.end(); b++) {
-				if (b->first != m_show_rate_id) {
-					b->second.release();
-				}
-			}
-			
-			m_map->setShowRate(m_show_rate_id);
-			return true;
-		}
-		else {
-			m_show_rate_id = RateID::None;
-			m_map->setShowRate(m_show_rate_id);
-			m_rate_button[RateID::CrimeRate].release();
-			return true;
-		}
+
+	int legendIndex = 0;
+	const auto legend = [&](Color color, StringView label) {
+		const int x = panel.x + 10 + (legendIndex % 3) * ((panel.w - 16) / 3);
+		const int y = panel.y + 73 + (legendIndex / 3) * 22;
+		Rect(x, y + 3, 14, 14).draw(color);
+		(*m_font12)(label).draw(x + 20, y, Palette::White);
+		++legendIndex;
+	};
+
+	switch (m_statistics_view) {
+	case StatisticsView::District:
+		legend(CityMap::districtColor(DistrictKind::Residential), U"住居");
+		legend(CityMap::districtColor(DistrictKind::Commercial), U"商業");
+		legend(CityMap::districtColor(DistrictKind::Office), U"オフィス");
+		legend(CityMap::districtColor(DistrictKind::Industrial), U"工業");
+		legend(CityMap::districtColor(DistrictKind::Farm), U"農業");
+		legend(CityMap::districtColor(DistrictKind::Public), U"公共施設");
+		break;
+	case StatisticsView::Noise:
+		legend(CityMap::noiseColor(NoiseBand::AtMostMinus50), U"−50 以下");
+		legend(CityMap::noiseColor(NoiseBand::Minus49ToMinus1), U"−49〜−1");
+		legend(CityMap::noiseColor(NoiseBand::Zero), U"0  影響なし");
+		legend(CityMap::noiseColor(NoiseBand::OneTo30), U"1〜30");
+		legend(CityMap::noiseColor(NoiseBand::From31To60), U"31〜60");
+		legend(CityMap::noiseColor(NoiseBand::AtLeast61), U"61 以上");
+		break;
+	case StatisticsView::Happiness:
+		legend(CityMap::happinessColor(-30), U"−30 以下");
+		legend(CityMap::happinessColor(10), U"10");
+		legend(CityMap::happinessColor(40), U"40 以上");
+		break;
+	case StatisticsView::LandPrice:
+	case StatisticsView::Crime:
+	case StatisticsView::Education: {
+		const bool crime = m_statistics_view == StatisticsView::Crime;
+		const auto rate = crime ? RateID::CrimeRate
+			: m_statistics_view == StatisticsView::LandPrice ? RateID::LandPrice : RateID::EducationRate;
+		const int standard = crime ? 0 : 50;
+		legend(Tile::rateColor(rate, standard - 50), U"低い");
+		legend(Tile::rateColor(rate, standard), crime ? U"0" : U"50");
+		legend(Tile::rateColor(rate, standard + 50), U"高い");
+		break;
 	}
-	
-	if (m_rate_button[RateID::EducationRate].push()) {
-		if (m_show_rate_id != RateID::EducationRate) {
-			m_show_rate_id = RateID::EducationRate;
-			for (auto b = m_rate_button.begin(); b != m_rate_button.end(); b++) {
-				if (b->first != m_show_rate_id) {
-					b->second.release();
-				}
-			}
-			
-			m_map->setShowRate(m_show_rate_id);
-			return true;
-		}
-		else {
-			m_show_rate_id = RateID::None;
-			m_map->setShowRate(m_show_rate_id);
-			m_rate_button[RateID::EducationRate].release();
-			return true;
-		}
+	case StatisticsView::None:
+		break;
 	}
-	
-	if (m_rate_button[RateID::HappinessRate].push()) {
-		if (m_show_rate_id != RateID::HappinessRate) {
-			m_show_rate_id = RateID::HappinessRate;
-			for (auto b = m_rate_button.begin(); b != m_rate_button.end(); b++) {
-				if (b->first != m_show_rate_id) {
-					b->second.release();
-				}
-			}
-			
-			m_map->setShowRate(m_show_rate_id);
-			return true;
-		}
-		else {
-			m_show_rate_id = RateID::None;
-			m_map->setShowRate(m_show_rate_id);
-			m_rate_button[RateID::HappinessRate].release();
-			return true;
-		}
-	}
-	
-	return false;
+	return changed;
 }

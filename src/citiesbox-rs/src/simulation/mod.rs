@@ -13,6 +13,7 @@ mod time_control;
 mod test_support;
 
 use crate::citymap::{RustCityMap, ffi};
+pub(crate) use demand::tile_happiness;
 use random::{RandomSimulationSource, SimulationRandomSource};
 pub(crate) use state::SimulationState;
 pub(crate) use state::normalize_budget;

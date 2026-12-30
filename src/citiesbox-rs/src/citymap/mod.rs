@@ -17,13 +17,16 @@ use autosave::{
 };
 mod save;
 mod state;
+mod tile_statistics;
 mod zoning;
 
 use crate::simulation::SimulationState;
+use crate::simulation::tile_happiness;
 use build::plan_build;
 use models::*;
 #[cfg(test)]
 use save::sidecar_path;
+use tile_statistics::noise_band;
 
 #[cxx::bridge(namespace = "rust::citymap")]
 pub(crate) mod ffi {
@@ -379,6 +382,27 @@ pub(crate) mod ffi {
         HighCommercial = 7,
     }
 
+    #[derive(Debug, PartialEq, Eq)]
+    enum DistrictKind {
+        None,
+        Residential,
+        Commercial,
+        Office,
+        Industrial,
+        Farm,
+        Public,
+    }
+
+    #[derive(Debug, PartialEq, Eq)]
+    enum NoiseBand {
+        AtMostMinus50,
+        Minus49ToMinus1,
+        Zero,
+        OneTo30,
+        From31To60,
+        AtLeast61,
+    }
+
     struct ZoneAddon {
         addon_id: String,
         categories: Vec<i32>,
@@ -440,6 +464,9 @@ pub(crate) mod ffi {
     extern "Rust" {
         type RustCityMap;
         fn zone_at(&self, x: i32, y: i32) -> ZoneKind;
+        fn district_at(&self, x: i32, y: i32, object_categories: &[u64]) -> DistrictKind;
+        fn noise_band(noise_rate: i32) -> NoiseBand;
+        fn tile_happiness(tile: &DemandTileState) -> i32;
         fn set_zone(&mut self, tile: BuildTile, zone: ZoneKind) -> bool;
         fn will_run_zoning(&self, minutes_delta: i32) -> bool;
 

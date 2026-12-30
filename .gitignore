@@ -27,6 +27,7 @@ Windows/Cities-Box.cpp/Cities-Box.cpp/Intermediate/
 # Web version
 *.wasm
 *.data
+/Web/Siv3DApp.js
 
 # Xcode
 #

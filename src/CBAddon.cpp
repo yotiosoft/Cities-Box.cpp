@@ -65,6 +65,10 @@ bool CBAddon::m_load_adj(FileStruct newFilePath, String loading_addons_set_name)
 		m_maximum_capacity = addonData[U"maximum_capacity"].get<int>();
 	}
 	
+	const JSON buildLimit = addonData[U"build_limit"];
+	const auto limit = buildLimit.getOr<int64>(0);
+	m_build_limit = limit > 0 && limit <= UINT32_MAX ? static_cast<uint32>(limit) : 0;
+
 	// アイコンを読み込み
 	Image iconImage(Unicode::Widen(m_addon_file_path.folder_path)+U"/"+m_addon_icon);
 	UnitaryTools::setAlphaColor(iconImage, Color(0, 0, 0));
@@ -437,6 +441,9 @@ void CBAddon::m_converter() {
 	}
 	
 	addonData[U"maximum_capacity"] = m_maximum_capacity;
+	if (m_build_limit > 0) {
+		addonData[U"build_limit"] = m_build_limit;
+	}
 	if (m_has_monthly_maintenance_police) {
 		addonData[U"monthly_maintenance_police"] = m_monthly_maintenance_police;
 	}

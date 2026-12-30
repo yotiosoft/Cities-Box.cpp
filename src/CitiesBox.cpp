@@ -106,11 +106,20 @@ void CitiesBox() {
 	menu.set(PositionStruct{0, Scene::Height()-UIConfig::MenuBarHeight}, Size(Scene::Width(), UIConfig::MenuBarHeight), &map, &bgm, &font8, &font12, &font16);
 	
 	// 選択されたアドオン
-	CBAddon* selectedAddon;
+	CBAddon* selectedAddon = nullptr;
+    Optional<CoordinateStruct> previewTile;
+    auto selectedDirection = DirectionID::Disabled;
+    struct TouchBuildTap {
+        double time;
+        DirectionID::Type direction;
+    };
+    Optional<TouchBuildTap> firstBuildTap;
+    constexpr double doubleTapSeconds = 0.65;
+    bool touchTurnVisible = false;
+    bool buildGesture = false;
 	
 	// 前回左クリックしたときのマップ上の座標
-	CoordinateStruct beforeMousePressedCoordinate = {-1, -1};
-	bool pressing = false;
+	Optional<CoordinateStruct> lastBuildTile;
 	bool paintingZone = false;
 	bool popupPress = false;
 	Optional<CoordinateStruct> lastZoneTile;
@@ -280,8 +289,18 @@ void CitiesBox() {
 		
 		// メニュー及びアドオン選択メニューの表示
 		// アドオンが選択されたら、選択されたアドオンのポインタを返す
+		auto* previousAddon = selectedAddon;
 		selectedAddon = menu.draw(updateMap, simulation, camera.zoom);
+        if (previousAddon != selectedAddon) {
+            previewTile.reset();
+            firstBuildTap.reset();
+            touchTurnVisible = false;
+            selectedDirection = DirectionID::Disabled;
+            buildGesture = false;
+        }
 		if (menu.settingsRequested()) {
+			firstBuildTap.reset();
+			buildGesture = false;
 			general_setting.screen(font16);
 			map.useMonthlyAutosave(rust::citymap::monthly_autosave_enabled());
 			lastFrame = nowInNanoseconds();
@@ -342,32 +361,144 @@ void CitiesBox() {
 			lastZoneTile.reset();
 		}
 
-		// マップ上でクリックされたらアドオンを設置
-		if (selectedAddon != nullptr && MouseL.pressed() && !blockMapPointer && !popupPress && !overPopup
-			&& cursor.position.y <= Scene::Height()-UIConfig::MenuBarHeight-80) {
-			// 除去モードなら除去
-			if (selectedAddon->isInCategories(CategoryID::Tile)) {
-				map.breaking(cursor.coordinate, false, true, true);
-			}
+        const bool buildingTool = selectedAddon && !selectedAddon->isInCategories(CategoryID::Connectable)
+            && !selectedAddon->isInCategories(CategoryID::Tile)
+            && !selectedAddon->isInCategories(CategoryID::PutType);
+        const bool overOverview = showBuildingOverview
+            && RectF(overviewPosition, overviewWidth, overviewHeight).mouseOver();
+        const bool overBuildMap = overZoneMap && !(MouseL.pressed() && popupPress)
+            && !overOverview && !editingBuildingName;
+        bool touchBuilding = false;
+        const Rect turnButton(Scene::Width() / 2 - 62, 65, 124, 36);
+#if SIV3D_PLATFORM(WEB)
+        touchBuilding = buildingTool && specific::isTouchInput();
+#endif
+        // Reserve the turn control so tapping it can never arm or confirm construction.
+        const bool overTurnButton = touchBuilding && touchTurnVisible && turnButton.mouseOver();
+        touchTurnVisible = false;
+        const bool overTarget = overBuildMap && !overTurnButton;
+        const bool mapTap = touchBuilding && overTarget && MouseL.down();
+        if (!touchBuilding || (MouseL.down() && !mapTap)) {
+            firstBuildTap.reset();
+        }
 
-			// 設置モードなら設置
-			if (cursor.coordinate.x != beforeMousePressedCoordinate.x || cursor.coordinate.y != beforeMousePressedCoordinate.y) {
-				if (!map.build(cursor, cursor_before, selectedAddon, true) && !buildErrorShown && !map.getLastBuildError().isEmpty()) {
-					UnitaryTools::showErrorMessage(U"建設できません。", map.getLastBuildError());
-					buildErrorShown = true;
-				}
-				beforeMousePressedCoordinate = cursor.coordinate;
-				updateMap = true;
-				pressing = true;
-			}
-		}
-		if (pressing) {
-			if (!MouseL.pressed()) {
-				beforeMousePressedCoordinate = {-1, -1};
-				pressing = false;
-				buildErrorShown = false;
-			}
-		}
+        CursorStruct target = cursor;
+        if (buildingTool && overTarget && (!touchBuilding || mapTap)) {
+            const auto next = map.positionToCoordinate(cursor.position, camera, false);
+            if (!previewTile || previewTile->x != next.x || previewTile->y != next.y) {
+                selectedDirection = DirectionID::Disabled;
+                firstBuildTap.reset();
+            }
+            previewTile = next;
+        }
+
+        const double now = Scene::Time();
+        const bool doubleTap = mapTap && firstBuildTap && now - firstBuildTap->time <= doubleTapSeconds;
+        auto buildDirection = selectedDirection;
+        bool confirmTouchBuild = false;
+        bool turnPressed = false;
+        if (buildingTool && previewTile && (overTarget || touchBuilding)) {
+            target.coordinate = *previewTile;
+            const auto previewDirection = doubleTap ? firstBuildTap->direction : selectedDirection;
+            auto preview = map.previewBuilding(*previewTile, selectedAddon, previewDirection);
+            const bool canTurn = preview.candidates.size() > 1
+                || (!preview.allowed && !preview.candidates.empty());
+            turnPressed = canTurn && overBuildMap
+                && ((overTarget && KeySpace.down()) || (overTurnButton && MouseL.down()));
+            if (turnPressed) {
+                const auto& candidates = preview.candidates;
+                size_t next = 0;
+                for (size_t i = 0; preview.allowed && i < candidates.size(); ++i) {
+                    if (candidates[i].direction == preview.placement.direction) {
+                        next = (i + 1) % candidates.size();
+                        break;
+                    }
+                }
+                preview.placement = candidates[next];
+                preview.allowed = true;
+                selectedDirection = static_cast<DirectionID::Type>(preview.placement.direction);
+                buildDirection = selectedDirection;
+                firstBuildTap.reset();
+                buildGesture = false;
+            }
+
+            if (preview.allowed) {
+                const Rect previousScissor = Graphics2D::GetScissorRect();
+                {
+                    const ScopedRenderStates2D clip(RasterizerState::SolidCullNoneScissor);
+                    Graphics2D::SetScissorRect(Rect(0, 0, Scene::Width(), menu.mapAreaBottom()));
+                    map.drawBuildingPreview(camera, *previewTile, preview.placement);
+                    Graphics2D::SetScissorRect(previousScissor);
+                }
+            }
+            if (mapTap && !turnPressed) {
+                firstBuildTap.reset();
+                if (preview.allowed) {
+                    buildDirection = static_cast<DirectionID::Type>(preview.placement.direction);
+                    confirmTouchBuild = doubleTap;
+                    if (!doubleTap) {
+                        firstBuildTap = TouchBuildTap{now, buildDirection};
+                    }
+                }
+            }
+            touchTurnVisible = touchBuilding && canTurn;
+            if (touchTurnVisible) {
+                turnButton.rounded(5).draw(Color(36, 76, 93));
+                font12(U"向きを変更").drawAt(turnButton.center(), Palette::White);
+            }
+
+            String message;
+            if (!preview.allowed) {
+                message = U"建設不可\n"
+                    + Unicode::FromUTF8(std::string(preview.error_message.data(), preview.error_message.size()));
+            }
+            else if (touchBuilding) {
+                message = U"建設可能  同じマスをダブルタップ";
+            }
+            else {
+                message = canTurn ? U"建設可能  Space で向きを切り替え" : U"建設可能";
+            }
+            const auto label = font12(message);
+            const RectF labelSize = label.region().stretched(9, 4);
+            const Vec2 anchor = map.tileScreenCenter(*previewTile, camera);
+            const double minY = (touchTurnVisible ? turnButton.y + turnButton.h : 38)
+                + labelSize.h / 2 + 6;
+            const double maxY = Max(minY, menu.mapAreaBottom() - labelSize.h / 2 - 4);
+            const double minX = Min(labelSize.w / 2 + 4, Scene::Width() / 2.0);
+            const Vec2 center{
+                Clamp(anchor.x, minX, Scene::Width() - minX),
+                Clamp(anchor.y - CHIP_SIZE / 4.0 * camera.zoom - labelSize.h / 2 - 6, minY, maxY)
+            };
+            const Color status = preview.allowed ? Color(25, 69, 63, 240) : Color(104, 41, 42, 240);
+            label.regionAt(center).stretched(9, 4).rounded(4).draw(status);
+            label.drawAt(center, Palette::White);
+        }
+
+        if (MouseL.down()) {
+            buildGesture = selectedAddon && overTarget && !touchBuilding && !turnPressed;
+        }
+        if (!MouseL.pressed()) {
+            buildGesture = false;
+            lastBuildTile.reset();
+            buildErrorShown = false;
+        }
+        if (selectedAddon && (confirmTouchBuild || (buildGesture && MouseL.pressed() && overTarget))) {
+            if (confirmTouchBuild || !lastBuildTile || lastBuildTile->x != target.coordinate.x
+                || lastBuildTile->y != target.coordinate.y) {
+                const bool built = map.build(target, cursor_before, selectedAddon, true, buildDirection);
+                if (!built && !buildErrorShown && !map.getLastBuildError().isEmpty()) {
+                    UnitaryTools::showErrorMessage(U"建設できません。", map.getLastBuildError());
+                    buildErrorShown = true;
+                }
+                if (built && touchBuilding) {
+                    previewTile.reset();
+                    touchTurnVisible = false;
+                    selectedDirection = DirectionID::Disabled;
+                }
+                lastBuildTile = target.coordinate;
+                updateMap |= built;
+            }
+        }
 
 		if (showBuildingOverview) {
 			CityMap::BuildingOverview currentOverview;
@@ -382,10 +513,7 @@ void CitiesBox() {
 		}
 
 		if (showBuildingOverview) {
-			const PositionStruct tilePosition = map.coordinateToPosition(overviewCoordinate, camera);
-			const Vec2 tileCenter{ tilePosition.x + CHIP_SIZE / 2.0, tilePosition.y + CHIP_SIZE / 4.0 };
-			const Vec2 viewportCenter = Scene::CenterF() - Vec2{0, UIConfig::MenuBarHeight / 2.0};
-			const Vec2 anchor = viewportCenter + (tileCenter - viewportCenter) * camera.zoom;
+			const Vec2 anchor = map.tileScreenCenter(overviewCoordinate, camera);
 			overviewPosition = Vec2{
 				Clamp(anchor.x - overviewWidth / 2, 8.0, static_cast<double>(Max(8, Scene::Width() - overviewWidth - 8))),
 				Clamp(anchor.y >= overviewHeight + 112 ? anchor.y - overviewHeight - 42 : anchor.y + 42,

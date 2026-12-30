@@ -86,12 +86,48 @@ void CityMap::draw(CameraStruct camera, CursorStruct& cursor) {
 	remove_objects_list.clear();
 }
 
+void CityMap::drawBuildingPreview(CameraStruct camera, CoordinateStruct anchor,
+    const rust::citymap::BuildPlacement& placement) {
+    const Transformer2D zoom(Mat3x2::Scale(camera.zoom, Float2{mapViewportCenter()}));
+    const double half = CHIP_SIZE / 2.0;
+    const double quarter = CHIP_SIZE / 4.0;
+    const Color outline(122, 239, 255);
+    const auto top = [&](int x, int y) {
+        const auto pos = coordinateToPosition({x, y}, camera);
+        return Vec2{pos.x + half, static_cast<double>(pos.y)};
+    };
+    for (int y = placement.y; y < placement.y + placement.height; ++y) {
+        for (int x = placement.x; x < placement.x + placement.width; ++x) {
+            const auto pos = top(x, y);
+            Quad{pos, pos + Vec2{half, quarter}, pos + Vec2{0, half}, pos + Vec2{-half, quarter}}
+                .draw(Color(54, 170, 221, 92)).drawFrame(1.5, outline);
+        }
+    }
+    const Vec2 start = top(anchor.x, anchor.y) + Vec2{0, quarter};
+    const auto arrow = [&](int dx, int dy) {
+        if (dx == 0 && dy == 0) return;
+        const Vec2 offset{(dx - dy) * half, (dx + dy) * quarter};
+        const Line shaft(start, start + offset * 0.67);
+        shaft.drawArrow(8, Vec2{16, 13}, Color(20, 30, 40));
+        shaft.drawArrow(4, Vec2{11, 10}, Palette::White);
+    };
+    arrow(placement.facing_x, 0);
+    arrow(0, placement.facing_y);
+}
+
 PositionStruct CityMap::coordinateToPosition(CoordinateStruct coordinate, CameraStruct camera) {
 	// ズーム変換前の描画位置
 	return PositionStruct{
 		(coordinate.x - coordinate.y) * (CHIP_SIZE / 2) - camera.position.x,
 		(coordinate.y + coordinate.x) * (CHIP_SIZE / 4) - camera.position.y
 	};
+}
+
+Vec2 CityMap::tileScreenCenter(CoordinateStruct coordinate, CameraStruct camera) {
+    const auto position = coordinateToPosition(coordinate, camera);
+    const Vec2 tileCenter{position.x + CHIP_SIZE / 2.0, position.y + CHIP_SIZE / 4.0};
+    const Vec2 viewportCenter = mapViewportCenter();
+    return viewportCenter + (tileCenter - viewportCenter) * camera.zoom;
 }
 
 CoordinateStruct CityMap::positionToCoordinate(PositionStruct position, CameraStruct camera, bool clampToMap) {

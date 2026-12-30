@@ -10,7 +10,7 @@
 bool CityMap::m_build_connectable_type(CursorStruct cursor, CursorStruct before_cursor, CBAddon* selectedAddon, bool needToBreak) {
 	cout << "into build connect type at " << cursor.coordinate.x << "," << cursor.coordinate.y << endl;
 	const auto position = cursor.coordinate;
-	const auto bounds = m_plan_build(position, selectedAddon, false, TypeID::Disabled, DirectionID::Disabled);
+	const auto bounds = m_plan_build(position, selectedAddon, true, TypeID::Disabled, DirectionID::Disabled);
 	if (bounds.error_code == 4) {
 		m_last_build_error = Unicode::FromUTF8(std::string(bounds.error_message.data(), bounds.error_message.size()));
 		return false;
@@ -20,6 +20,11 @@ bool CityMap::m_build_connectable_type(CursorStruct cursor, CursorStruct before_
 	if (m_tiles[cursor.coordinate.y][cursor.coordinate.x].hasAddon(selectedAddon)) {
 		return m_update_connection_type(cursor, before_cursor, selectedAddon, needToBreak);
 	}
+
+    if (bounds.error_code == 5) {
+        m_last_build_error = Unicode::FromUTF8(std::string(bounds.error_message.data(), bounds.error_message.size()));
+        return false;
+    }
 
 	// 同じ接続カテゴリの道路等がある場合は、接続とObjectIDを保ったまま
 	// 描画に使用するアドオンだけを置き換える。
@@ -52,9 +57,6 @@ bool CityMap::m_build_connectable_type(CursorStruct cursor, CursorStruct before_
 		}
 		return updated;
 	}
-	// ObjectIDの決定
-	int objectID = m_get_next_objectID();
-
 	// 設置可能なら...
         TypeID::Type type;
         DirectionID::Type direction;
@@ -70,20 +72,10 @@ bool CityMap::m_build_connectable_type(CursorStruct cursor, CursorStruct before_
 			return false;
 		}
 		
-		CoordinateStruct useTiles = selectedAddon->getUseTiles(type, direction);
-		cout << "use tiles: " << useTiles.x << "," << useTiles.y << endl;
-
-		CoordinateStruct origin_coordinate = cursor.coordinate;
-		if (direction == DirectionID::West) {
-			origin_coordinate.y -= useTiles.y - 1;
-		}
-		if (direction == DirectionID::East) {
-			origin_coordinate.x -= useTiles.x - 1;
-			origin_coordinate.y -= useTiles.y - 1;
-		}
-		else if (direction == DirectionID::South) {
-			origin_coordinate.y -= useTiles.y - 1;
-		}
+		const auto& placement = decision.placement;
+		const CoordinateStruct useTiles{placement.width, placement.height};
+		const CoordinateStruct origin_coordinate{placement.x, placement.y};
+		const int objectID = m_get_next_objectID();
 
 		// オブジェクトの生成
         cout << "oc:" << origin_coordinate.x << "," << origin_coordinate.y << endl;

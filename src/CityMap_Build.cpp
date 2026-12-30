@@ -7,63 +7,84 @@
 
 #include "CityMap.hpp"
 
-// アドオンの設置
-bool CityMap::build(CursorStruct cursor, CursorStruct before_cursor, CBAddon* selectedAddon, bool needToBreak) {
-	m_last_build_error.clear();
-	const auto bounds = m_plan_build(cursor.coordinate, selectedAddon, false, TypeID::Disabled, DirectionID::Disabled);
-	if (bounds.error_code == 4) {
-		m_last_build_error = Unicode::FromUTF8(std::string(bounds.error_message.data(), bounds.error_message.size()));
-		return false;
-	}
-	if (selectedAddon->isInCategories(CategoryID::Connectable)) {
-		return m_build_connectable_type(cursor, before_cursor, selectedAddon, needToBreak);
-	}
-	else {
-		return m_build_building(cursor, before_cursor, selectedAddon, needToBreak);
-	}
+namespace {
+rust::Vec<rust::citymap::BuildOption> buildingOptions(CBAddon* addon) {
+    rust::Vec<rust::citymap::BuildOption> options;
+    const auto add = [&](DirectionID::Type direction) {
+        if (addon->isCorrectCondition(TypeID::Normal, direction)) {
+            const auto size = addon->getUseTiles(TypeID::Normal, direction);
+            options.push_back({static_cast<int>(direction), size.x, size.y, true});
+        }
+    };
+    for (const auto& [direction, offset] : AroundTiles) add(direction);
+    for (const auto direction : {DirectionID::NorthEast, DirectionID::SouthEast,
+            DirectionID::SouthWest, DirectionID::NorthWest, DirectionID::None}) {
+        add(direction);
+    }
+    return options;
+}
 }
 
-rust::citymap::BuildDecision CityMap::m_plan_build(CoordinateStruct coordinate, CBAddon* addon, bool connectable, TypeID::Type type, DirectionID::Type direction, bool crossable) {
-	rust::citymap::BuildRequest request;
-	request.x = coordinate.x;
-	request.y = coordinate.y;
-	request.map_width = m_map_size.x;
-	request.map_height = m_map_size.y;
-	request.connectable = connectable;
-	request.put_type = addon->isInCategories(CategoryID::PutType);
-	request.crossable = crossable;
-	int radius = 1;
-	if (connectable) {
-		rust::citymap::BuildOption option;
-		option.direction = static_cast<int>(direction);
-		option.available = addon->isCorrectCondition(type, direction);
-		if (option.available) {
-			const auto size = addon->getUseTiles(type, direction);
-			option.width = size.x;
-			option.height = size.y;
-			radius = Max(radius, Max(size.x, size.y));
-		}
-		request.options.push_back(option);
-	} else if (!request.put_type) {
-		for (int i = 0; i < AROUND_TILES; ++i) {
-			rust::citymap::BuildOption option;
-			option.direction = static_cast<int>(AroundTiles[i].first);
-			option.available = addon->isCorrectCondition(TypeID::Normal, AroundTiles[i].first);
-			if (option.available) {
-				const auto size = addon->getUseTiles(TypeID::Normal, AroundTiles[i].first);
-				option.width = size.x;
-				option.height = size.y;
-				radius = Max(radius, Max(size.x, size.y));
-			}
-			request.options.push_back(option);
-		}
-	}
-	for (int y = Max(0, coordinate.y - radius); y <= Min(m_map_size.y - 1, coordinate.y + radius); ++y) {
-		for (int x = Max(0, coordinate.x - radius); x <= Min(m_map_size.x - 1, coordinate.x + radius); ++x) {
-			request.tiles.push_back(m_build_tile(x, y));
-		}
-	}
-	return rust::citymap::plan_build(std::move(request));
+bool CityMap::build(CursorStruct cursor, CursorStruct before_cursor, CBAddon* selectedAddon,
+    bool needToBreak, DirectionID::Type direction) {
+    m_last_build_error.clear();
+    if (selectedAddon->isInCategories(CategoryID::Connectable)) {
+        return m_build_connectable_type(cursor, before_cursor, selectedAddon, needToBreak);
+    }
+    return m_build_building(cursor.coordinate, selectedAddon, direction);
+}
+
+rust::citymap::BuildDecision CityMap::previewBuilding(CoordinateStruct coordinate, CBAddon* addon,
+    DirectionID::Type direction) {
+    return m_plan_build(coordinate, addon, false, TypeID::Normal, direction);
+}
+
+rust::citymap::BuildDecision CityMap::m_plan_build(CoordinateStruct coordinate, CBAddon* addon,
+    bool connectable, TypeID::Type type, DirectionID::Type direction, bool crossable) {
+    rust::citymap::BuildRequest request{};
+    request.x = coordinate.x;
+    request.y = coordinate.y;
+    request.map_width = m_map_size.x;
+    request.map_height = m_map_size.y;
+    request.connectable = connectable;
+    request.put_type = addon->isInCategories(CategoryID::PutType);
+    request.crossable = crossable;
+    request.selected_direction = connectable ? DirectionID::Disabled : direction;
+    request.build_limit = addon->getBuildLimit();
+    if (request.build_limit > 0) {
+        for (const auto& [id, object] : m_objects) {
+            if (object && !object->isDeleted() && object->getAddonP() == addon) {
+                request.live_object_ids.push_back(id);
+            }
+        }
+    }
+
+    if (connectable) {
+        if (addon->isCorrectCondition(type, direction)) {
+            const auto size = addon->getUseTiles(type, direction);
+            request.options.push_back({static_cast<int>(direction), size.x, size.y, true});
+        }
+    }
+    else if (!request.put_type) {
+        request.options = buildingOptions(addon);
+    }
+
+    // Gather a neighborhood large enough for any variant. Rust determines the actual footprint.
+    int radiusX = 1;
+    int radiusY = 1;
+    for (const auto& option : request.options) {
+        radiusX = Max(radiusX, Min(option.width, request.map_width));
+        radiusY = Max(radiusY, Min(option.height, request.map_height));
+    }
+    if (coordinate.x >= 0 && coordinate.y >= 0 && coordinate.x < m_map_size.x
+        && coordinate.y < m_map_size.y && !request.put_type) {
+        for (int y = Max(0, coordinate.y - radiusY); y <= Min(m_map_size.y - 1, coordinate.y + radiusY); ++y) {
+            for (int x = Max(0, coordinate.x - radiusX); x <= Min(m_map_size.x - 1, coordinate.x + radiusX); ++x) {
+                request.tiles.push_back(m_build_tile(x, y));
+            }
+        }
+    }
+    return rust::citymap::plan_build(std::move(request));
 }
 
 rust::citymap::BuildTile CityMap::m_build_tile(int x, int y) {
@@ -99,63 +120,50 @@ rust::citymap::ZoningInputs CityMap::m_zoning_inputs() {
 		}
 	}
 
-	for (const auto& [id, addon] : m_addons) {
-		rust::citymap::ZoneAddon state;
-		state.addon_id = id.toUTF8();
-		for (const auto category : addon->getCategories()) {
-			state.categories.push_back(static_cast<int>(category));
-		}
-		const auto addOption = [&](DirectionID::Type direction) {
-			if (addon->isCorrectCondition(TypeID::Normal, direction)) {
-				const auto size = addon->getUseTiles(TypeID::Normal, direction);
-				state.options.push_back({static_cast<int>(direction), size.x, size.y, true});
-			}
-		};
-		for (const auto& [direction, offset] : AroundTiles) addOption(direction);
-		addOption(DirectionID::None);
-		input.addons.push_back(std::move(state));
-	}
-	return input;
+    map<CBAddon*, rust::Vec<int32_t>> liveIDs;
+    for (const auto& [id, object] : m_objects) {
+        if (object && !object->isDeleted() && object->getAddonP()
+            && object->getAddonP()->getBuildLimit() > 0) {
+            liveIDs[object->getAddonP()].push_back(id);
+        }
+    }
+    for (const auto& [id, addon] : m_addons) {
+        rust::citymap::ZoneAddon state{};
+        state.addon_id = id.toUTF8();
+        for (const auto category : addon->getCategories()) {
+            state.categories.push_back(static_cast<int>(category));
+        }
+        state.options = buildingOptions(addon);
+        state.build_limit = addon->getBuildLimit();
+        if (const auto found = liveIDs.find(addon); found != liveIDs.end()) {
+            state.live_object_ids = std::move(found->second);
+        }
+        input.addons.push_back(std::move(state));
+    }
+    return input;
 }
 
-bool CityMap::m_build_building(CursorStruct cursor, CursorStruct before_cursor, CBAddon* selectedAddon, bool needToBreak) {
-	// ObjectIDの決定
-	int objectID = m_get_next_objectID();
-	
-	tuple<bool, TypeID::Type, DirectionID::Type> build_tuple = m_can_build_building_here(cursor.coordinate, selectedAddon);
-	TypeID::Type type = get<1>(build_tuple);
-	DirectionID::Type direction = get<2>(build_tuple);
-	
-	if (get<0>(build_tuple)) {		// 設置可能なら...
-		CoordinateStruct useTiles = selectedAddon->getUseTiles(type, direction);
+bool CityMap::m_build_building(CoordinateStruct coordinate, CBAddon* addon, DirectionID::Type direction) {
+    const auto decision = previewBuilding(coordinate, addon, direction);
+    if (!decision.allowed) {
+        m_last_build_error = Unicode::FromUTF8(std::string(decision.error_message.data(), decision.error_message.size()));
+        return false;
+    }
 
-		CoordinateStruct origin_coordinate = cursor.coordinate;
-		if (direction == DirectionID::West) {
-			origin_coordinate.y -= useTiles.y - 1;
-		}
-		if (direction == DirectionID::East) {
-			origin_coordinate.x -= useTiles.x - 1;
-			origin_coordinate.y -= useTiles.y - 1;
-		}
-		else if (direction == DirectionID::South) {
-			origin_coordinate.y -= useTiles.y - 1;
-		}
+    const auto& placement = decision.placement;
+    const CoordinateStruct origin{placement.x, placement.y};
+    const CoordinateStruct size{placement.width, placement.height};
+    const bool terrain = addon->isInCategories(CategoryID::Tile);
+    for (int y = origin.y; y < origin.y + size.y; ++y) {
+        for (int x = origin.x; x < origin.x + size.x; ++x) {
+            breaking({x, y}, true, terrain, true);
+        }
+    }
 
-		// 建設するタイル上の既存のオブジェクトを削除
-		for (int y = origin_coordinate.y; y < origin_coordinate.y + useTiles.y; y++) {
-			for (int x = origin_coordinate.x; x < origin_coordinate.x + useTiles.x; x++) {
-				breaking(CoordinateStruct{ x, y }, true, false, true);
-			}
-		}
-
-		m_place_building(objectID, selectedAddon, type, direction, origin_coordinate, useTiles);
-
-		// 旧版と同じく、建設に成功したときだけ資金を減らす
-		m_rust_core->charge_construction_cost();
-		return true;
-	}
-
-	return false;
+    m_place_building(m_get_next_objectID(), addon, TypeID::Normal,
+        static_cast<DirectionID::Type>(placement.direction), origin, size);
+    m_rust_core->charge_construction_cost();
+    return true;
 }
 
 void CityMap::m_place_building(int objectID, CBAddon* addon, TypeID::Type type, DirectionID::Type direction,
@@ -323,19 +331,6 @@ void CityMap::m_break_once(ObjectStruct &object_struct, CoordinateStruct coordin
             }
         }
     }
-}
-
-// 建物の建設の可否
-tuple<bool, TypeID::Type, DirectionID::Type> CityMap::m_can_build_building_here(CoordinateStruct coordinate, CBAddon* addon) {
-	if (addon->isInCategories(CategoryID::PutType)) {
-		return { true, TypeID::Normal, DirectionID::None };
-	}
-	const auto decision = m_plan_build(coordinate, addon, false, TypeID::Normal, DirectionID::Disabled);
-	if (!decision.allowed) {
-		m_last_build_error = Unicode::FromUTF8(std::string(decision.error_message.data(), decision.error_message.size()));
-		return { false, TypeID::Disabled, DirectionID::Disabled };
-	}
-	return { true, TypeID::Normal, static_cast<DirectionID::Type>(decision.direction) };
 }
 
 // 接続している周囲のタイルの向きを更新する

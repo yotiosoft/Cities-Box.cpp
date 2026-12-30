@@ -948,6 +948,7 @@ namespace rust {
     struct BuildTile;
     struct BuildOption;
     struct BuildRequest;
+    struct BuildPlacement;
     struct BuildDecision;
     enum class ZoneKind : ::std::int32_t;
     struct ZoneAddon;
@@ -1428,6 +1429,9 @@ struct BuildRequest final {
   bool connectable CXX_DEFAULT_VALUE(false);
   bool put_type CXX_DEFAULT_VALUE(false);
   bool crossable CXX_DEFAULT_VALUE(false);
+  ::std::int32_t selected_direction CXX_DEFAULT_VALUE(0);
+  ::std::uint32_t build_limit CXX_DEFAULT_VALUE(0);
+  ::rust::Vec<::std::int32_t> live_object_ids;
   ::rust::Vec<::rust::citymap::BuildTile> tiles;
   ::rust::Vec<::rust::citymap::BuildOption> options;
 
@@ -1435,11 +1439,27 @@ struct BuildRequest final {
 };
 #endif // CXXBRIDGE1_STRUCT_rust$citymap$BuildRequest
 
+#ifndef CXXBRIDGE1_STRUCT_rust$citymap$BuildPlacement
+#define CXXBRIDGE1_STRUCT_rust$citymap$BuildPlacement
+struct BuildPlacement final {
+  ::std::int32_t direction CXX_DEFAULT_VALUE(0);
+  ::std::int32_t x CXX_DEFAULT_VALUE(0);
+  ::std::int32_t y CXX_DEFAULT_VALUE(0);
+  ::std::int32_t width CXX_DEFAULT_VALUE(0);
+  ::std::int32_t height CXX_DEFAULT_VALUE(0);
+  ::std::int32_t facing_x CXX_DEFAULT_VALUE(0);
+  ::std::int32_t facing_y CXX_DEFAULT_VALUE(0);
+
+  using IsRelocatable = ::std::true_type;
+};
+#endif // CXXBRIDGE1_STRUCT_rust$citymap$BuildPlacement
+
 #ifndef CXXBRIDGE1_STRUCT_rust$citymap$BuildDecision
 #define CXXBRIDGE1_STRUCT_rust$citymap$BuildDecision
 struct BuildDecision final {
   bool allowed CXX_DEFAULT_VALUE(false);
-  ::std::int32_t direction CXX_DEFAULT_VALUE(0);
+  ::rust::citymap::BuildPlacement placement;
+  ::rust::Vec<::rust::citymap::BuildPlacement> candidates;
   ::std::int32_t error_code CXX_DEFAULT_VALUE(0);
   ::rust::String error_message;
 
@@ -1467,6 +1487,8 @@ struct ZoneAddon final {
   ::rust::String addon_id;
   ::rust::Vec<::std::int32_t> categories;
   ::rust::Vec<::rust::citymap::BuildOption> options;
+  ::std::uint32_t build_limit CXX_DEFAULT_VALUE(0);
+  ::rust::Vec<::std::int32_t> live_object_ids;
 
   using IsRelocatable = ::std::true_type;
 };

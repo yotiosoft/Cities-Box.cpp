@@ -70,7 +70,12 @@ public:
 	void update(CoordinateStruct position, ObjectStruct* object_struct, Array<CoordinateStruct>& needUpdate);
     
     // アドオンを設置
-    bool build(CursorStruct cursor, CursorStruct before_cursor, CBAddon* selectedAddon, bool needToBreak);
+    bool build(CursorStruct cursor, CursorStruct before_cursor, CBAddon* selectedAddon, bool needToBreak,
+        DirectionID::Type direction = DirectionID::Disabled);
+    rust::citymap::BuildDecision previewBuilding(CoordinateStruct coordinate, CBAddon* addon,
+        DirectionID::Type direction);
+    void drawBuildingPreview(CameraStruct camera, CoordinateStruct anchor,
+        const rust::citymap::BuildPlacement& placement);
     
     // アドオンを除去
     void breaking(CoordinateStruct coordinate, bool isTemporaryDelete, bool updateAroundTiles, bool deleteThis);
@@ -79,6 +84,7 @@ public:
     void breakUnconnectedRoads();
     
     // 座標から描画位置、描画位置から座標を取得
+    Vec2 tileScreenCenter(CoordinateStruct coordinate, CameraStruct camera);
     CoordinateStruct positionToCoordinate(PositionStruct position, CameraStruct camera, bool clampToMap = true);
     PositionStruct coordinateToPosition(CoordinateStruct coordinate, CameraStruct camera);
 	
@@ -133,9 +139,9 @@ private:
     // アドオンを設置
     bool m_build_connectable_type(CursorStruct cursor, CursorStruct before_cursor, CBAddon* selectedAddon, bool needToBreak);
     bool m_update_connection_type(CursorStruct cursor, CursorStruct before_cursor, CBAddon* selectedAddon, bool needToBreak);
-    bool m_build_building(CursorStruct cursor, CursorStruct before_cursor, CBAddon* selectedAddon, bool needToBreak);
-    rust::citymap::BuildDecision m_plan_build(CoordinateStruct coordinate, CBAddon* addon, bool connectable, TypeID::Type type, DirectionID::Type direction, bool crossable = false);
-    
+    bool m_build_building(CoordinateStruct coordinate, CBAddon* addon, DirectionID::Type direction);
+    rust::citymap::BuildDecision m_plan_build(CoordinateStruct coordinate, CBAddon* addon,
+        bool connectable, TypeID::Type type, DirectionID::Type direction, bool crossable = false);
     rust::citymap::BuildTile m_build_tile(int x, int y);
     rust::citymap::ZoningInputs m_zoning_inputs();
     void m_place_building(int objectID, CBAddon* addon, TypeID::Type type, DirectionID::Type direction,
@@ -158,7 +164,6 @@ private:
     DirectionID::Type m_set_road_direction(CoordinateStruct coordinate, CBAddon* addon);
     
     // 建物の建設の可否、TypeID, DirectionIDの設定
-    tuple<bool, TypeID::Type, DirectionID::Type> m_can_build_building_here(CoordinateStruct coordinate, CBAddon* addon);
     
     // アドオンの接続状態を更新
     Array<CoordinateStruct> m_update_connected_tiles(CoordinateStruct position);

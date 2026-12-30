@@ -1,8 +1,10 @@
 use super::{
     RustCityMap, RustTileObjectReference,
-    build::plan_placement,
+    build::{building_direction, direction_name, live_building_count, plan_placement},
     ffi::{BuildRequest, BuildTile, ZoneAddon, ZoneBuilding, ZoneKind, ZoningInputs},
 };
+
+use std::collections::HashMap;
 
 const MINUTES_PER_ROLL: i32 = 60;
 const ROLL_DENOMINATOR: i32 = 4;
@@ -42,8 +44,8 @@ fn candidates(addons: &[ZoneAddon]) -> [Vec<&ZoneAddon>; ZONES.len()] {
                     && has(category)
                     && density.is_none_or(has)
                     && addon.options.iter().any(|option| {
-                        let valid_direction = matches!(option.direction, 1 | 2 | 5 | 9)
-                            || (kind == ZoneKind::Farm && option.direction == 0);
+                        let valid_direction =
+                            building_direction(option.direction, kind != ZoneKind::Farm);
                         valid_direction && option.available && option.width > 0 && option.height > 0
                     })
             })
@@ -115,6 +117,16 @@ impl RustCityMap {
 
         let tile_index = |x, y| (y as usize) * width as usize + x as usize;
         let candidates = candidates(&input.addons);
+        let mut live_counts: HashMap<_, _> = input
+            .addons
+            .iter()
+            .map(|addon| {
+                (
+                    addon.addon_id.as_str(),
+                    live_building_count(addon.build_limit, &addon.live_object_ids),
+                )
+            })
+            .collect();
         let mut reserved: Vec<_> = self
             .tiles
             .iter()
@@ -153,44 +165,41 @@ impl RustCityMap {
                     connectable: false,
                     put_type: false,
                     crossable: false,
+                    selected_direction: -1,
+                    build_limit: addon.build_limit,
+                    live_object_ids: Vec::new(),
                     tiles: Vec::new(),
                     options: addon
                         .options
                         .iter()
-                        .filter(|option| {
-                            matches!(option.direction, 1 | 2 | 5 | 9)
-                                || (!requires_road && option.direction == 0)
-                        })
+                        .filter(|option| building_direction(option.direction, requires_road))
                         .cloned()
                         .collect(),
                 };
-                let placement = plan_placement(
+                let live_count = live_counts.get_mut(addon.addon_id.as_str()).unwrap();
+                let plan = plan_placement(
                     &request,
                     requires_road,
+                    *live_count,
                     |tx, ty| {
                         (tx >= 0 && ty >= 0 && tx < width && ty < height)
                             .then(|| &input.tiles[tile_index(tx, ty)])
                     },
                     |tx, ty| self.tiles[ty as usize][tx as usize].reservation != ZONES[zone].0.repr,
                 );
-                let Ok(placement) = placement else { continue };
+                if !plan.allowed {
+                    continue;
+                }
+                let placement = plan.placement;
                 let Some(object_id) = last_id.checked_add(1) else {
                     return built;
                 };
-                let direction_name = match placement.direction {
-                    1 => "North",
-                    2 => "South",
-                    5 => "East",
-                    9 => "West",
-                    _ => "None",
-                };
-
                 self.add_object(
                     object_id,
                     addon.addon_id.clone(),
                     String::new(),
                     "Normal".into(),
-                    direction_name.into(),
+                    direction_name(placement.direction).into(),
                     placement.x,
                     placement.y,
                     true,
@@ -218,6 +227,7 @@ impl RustCityMap {
                     height: placement.height,
                 });
                 last_id = object_id;
+                *live_count += 1;
             }
         }
         built
@@ -272,6 +282,8 @@ mod tests {
         ZoneAddon {
             addon_id: id.into(),
             categories,
+            build_limit: 0,
+            live_object_ids: Vec::new(),
             options: directions
                 .iter()
                 .map(|&direction| ffi::BuildOption {
@@ -524,6 +536,50 @@ mod tests {
         assert_eq!((built[0].x, built[0].y, built[0].width), (0, 1, 3));
         assert_eq!(city.zone_at(3, 1).repr, ZoneKind::Office.repr);
         assert!(city.tiles[1][3].object_structs.is_empty());
+    }
+
+    #[test]
+    fn corner_growth_obeys_the_live_limit_and_retries_after_demolition() {
+        let mut city = city(6, 2);
+        let zone = ZoneKind::HighCommercial;
+        for x in [0, 1, 3, 4] {
+            assert!(city.set_zone(tile(x, 1, false), zone));
+        }
+        let corner_store = |live_object_ids| {
+            let mut store = addon("corner store", 20, Some(HIGH_DENSITY), 2, &[6]);
+            store.build_limit = 1;
+            store.live_object_ids = live_object_ids;
+            vec![store]
+        };
+
+        let roads = [(1, 0), (2, 1), (4, 0), (5, 1)];
+        let input = inputs(&city, &roads, corner_store(vec![]));
+        let money = city.simulation_snapshot().money;
+        let built = city.grow_zones(2, input, |_| 0);
+        assert_eq!(built.len(), 1);
+        let id = built[0].object_id;
+        assert_eq!(
+            (built[0].x, built[0].y, built[0].width, built[0].direction),
+            (0, 1, 2, 6)
+        );
+        assert_eq!(city.tiles[1][0].object_structs[0].object_id, id);
+        assert_eq!(city.tiles[1][1].object_structs[0].object_id, id);
+        assert_eq!(city.zone_at(3, 1).repr, zone.repr);
+        assert_eq!(city.zone_at(4, 1).repr, zone.repr);
+
+        // The next update receives the authoritative C++ snapshot of live objects.
+        let input = inputs(&city, &roads, corner_store(vec![id]));
+        assert!(city.grow_zones(1, input, |_| 0).is_empty());
+        city.objects.remove(&id);
+        for x in [0, 1] {
+            city.tiles[1][x].object_structs.clear();
+        }
+        let input = inputs(&city, &roads, corner_store(vec![]));
+        let rebuilt = city.grow_zones(1, input, |_| 0);
+        assert_eq!(rebuilt.len(), 1);
+        assert_eq!((rebuilt[0].x, rebuilt[0].width), (3, 2));
+        assert_eq!(city.zone_at(4, 1).repr, ZoneKind::None.repr);
+        assert_eq!(city.simulation_snapshot().money, money);
     }
 
     #[test]

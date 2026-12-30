@@ -324,13 +324,28 @@ pub(crate) mod ffi {
         connectable: bool,
         put_type: bool,
         crossable: bool,
+        selected_direction: i32, // -1 selects the first valid direction.
+        build_limit: u32,
+        live_object_ids: Vec<i32>,
         tiles: Vec<BuildTile>,
         options: Vec<BuildOption>,
     }
 
+    #[derive(Clone, Copy, Debug, Default)]
+    struct BuildPlacement {
+        direction: i32,
+        x: i32,
+        y: i32,
+        width: i32,
+        height: i32,
+        facing_x: i32,
+        facing_y: i32,
+    }
+
     struct BuildDecision {
         allowed: bool,
-        direction: i32,
+        placement: BuildPlacement,
+        candidates: Vec<BuildPlacement>,
         error_code: i32,
         error_message: String,
     }
@@ -352,6 +367,8 @@ pub(crate) mod ffi {
         addon_id: String,
         categories: Vec<i32>,
         options: Vec<BuildOption>,
+        build_limit: u32,
+        live_object_ids: Vec<i32>,
     }
 
     #[derive(Default)]

@@ -77,11 +77,13 @@ void CitiesBox() {
 	menu.set(PositionStruct{0, Scene::Height()-UIConfig::MenuBarHeight}, Size(Scene::Width(), UIConfig::MenuBarHeight), &map, &bgm, &font8, &font12, &font16);
 	
 	// 選択されたアドオン
-	CBAddon* selectedAddon;
+	CBAddon* selectedAddon = nullptr;
+    Optional<CoordinateStruct> previewTile;
+    auto selectedDirection = DirectionID::Disabled;
+    bool buildGesture = false;
 	
 	// 前回左クリックしたときのマップ上の座標
-	CoordinateStruct beforeMousePressedCoordinate = {-1, -1};
-	bool pressing = false;
+	Optional<CoordinateStruct> lastBuildTile;
 	bool paintingZone = false;
 	Optional<CoordinateStruct> lastZoneTile;
 	bool buildErrorShown = false;
@@ -205,7 +207,13 @@ void CitiesBox() {
 		
 		// メニュー及びアドオン選択メニューの表示
 		// アドオンが選択されたら、選択されたアドオンのポインタを返す
+		auto* previousAddon = selectedAddon;
 		selectedAddon = menu.draw(updateMap, simulation, camera.zoom);
+        if (previousAddon != selectedAddon) {
+            previewTile.reset();
+            selectedDirection = DirectionID::Disabled;
+            buildGesture = false;
+        }
 		menu.addonMenu();
 		if (menu.bgmMenu()) {
 			updateMap = true;
@@ -258,32 +266,111 @@ void CitiesBox() {
 			lastZoneTile.reset();
 		}
 
-		// マップ上でクリックされたらアドオンを設置
-		if (selectedAddon != nullptr && MouseL.pressed() && !menu.isPointerOverPopup()
-			&& cursor.position.y <= Scene::Height()-UIConfig::MenuBarHeight-80) {
-			// 除去モードなら除去
-			if (selectedAddon->isInCategories(CategoryID::Tile)) {
-				map.breaking(cursor.coordinate, false, true, true);
-			}
+        const bool buildingTool = selectedAddon && !selectedAddon->isInCategories(CategoryID::Connectable)
+            && !selectedAddon->isInCategories(CategoryID::Tile)
+            && !selectedAddon->isInCategories(CategoryID::PutType);
+        const bool overOverview = showBuildingOverview
+            && RectF(overviewPosition, overviewWidth, overviewHeight).mouseOver();
+        const bool overBuildMap = overZoneMap && !overOverview && !editingBuildingName;
+        bool touchBuilding = false;
+        const Rect turnButton(Scene::Width() / 2 - 114, 65, 110, 36);
+        const Rect buildButton(Scene::Width() / 2 + 4, 65, 110, 36);
+#if SIV3D_PLATFORM(WEB)
+        touchBuilding = buildingTool && specific::isTouchInput();
+#endif
+        // Touch keeps the chosen tile in view while the player operates the buttons.
+        const bool overBuildButtons = touchBuilding && previewTile
+            && (turnButton.mouseOver() || buildButton.mouseOver());
+        const bool overTarget = overBuildMap && !overBuildButtons;
+        CursorStruct target = cursor;
+        if (buildingTool) {
+            const auto next = map.positionToCoordinate(cursor.position, camera, false);
+            if (overTarget && (!touchBuilding || MouseL.down())) {
+                if (!previewTile || previewTile->x != next.x || previewTile->y != next.y) {
+                    selectedDirection = DirectionID::Disabled;
+                }
+                previewTile = next;
+            }
+        }
+        bool confirmTouchBuild = false;
+        bool turnPressed = false;
+        if (buildingTool && previewTile && (overTarget || touchBuilding)) {
+            target.coordinate = *previewTile;
+            auto preview = map.previewBuilding(*previewTile, selectedAddon, selectedDirection);
+            const bool canTurn = preview.candidates.size() > 1
+                || (!preview.allowed && !preview.candidates.empty());
+            turnPressed = canTurn && !editingBuildingName &&
+                ((overTarget && KeySpace.down()) ||
+                    (touchBuilding && !menu.isPointerOverPopup() && !overOverview && turnButton.leftClicked()));
+            if (turnPressed) {
+                const auto& candidates = preview.candidates;
+                size_t next = 0;
+                for (size_t i = 0; preview.allowed && i < candidates.size(); ++i) {
+                    if (candidates[i].direction == preview.placement.direction) {
+                        next = (i + 1) % candidates.size();
+                        break;
+                    }
+                }
+                preview.placement = candidates[next];
+                preview.allowed = true;
+                selectedDirection = static_cast<DirectionID::Type>(preview.placement.direction);
+                buildGesture = false;
+            }
 
-			// 設置モードなら設置
-			if (cursor.coordinate.x != beforeMousePressedCoordinate.x || cursor.coordinate.y != beforeMousePressedCoordinate.y) {
-				if (!map.build(cursor, cursor_before, selectedAddon, true) && !buildErrorShown && !map.getLastBuildError().isEmpty()) {
-					UnitaryTools::showErrorMessage(U"建設できません。", map.getLastBuildError());
-					buildErrorShown = true;
-				}
-				beforeMousePressedCoordinate = cursor.coordinate;
-				updateMap = true;
-				pressing = true;
-			}
-		}
-		if (pressing) {
-			if (!MouseL.pressed()) {
-				beforeMousePressedCoordinate = {-1, -1};
-				pressing = false;
-				buildErrorShown = false;
-			}
-		}
+            if (preview.allowed) {
+                const Rect previousScissor = Graphics2D::GetScissorRect();
+                {
+                    const ScopedRenderStates2D clip(RasterizerState::SolidCullNoneScissor);
+                    Graphics2D::SetScissorRect(Rect(0, 0, Scene::Width(), menu.mapAreaBottom()));
+                    map.drawBuildingPreview(camera, *previewTile, preview.placement);
+                    Graphics2D::SetScissorRect(previousScissor);
+                }
+            }
+            if (touchBuilding) {
+                const auto drawButton = [&](const Rect& button, StringView text, bool enabled) {
+                    button.rounded(5).draw(enabled ? Color(36, 76, 93) : Color(54, 61, 68));
+                    font12(text).drawAt(button.center(), enabled ? Palette::White : Color(173, 181, 186));
+                };
+                drawButton(turnButton, U"向きを変更", canTurn);
+                drawButton(buildButton, U"建設", preview.allowed);
+                confirmTouchBuild = !turnPressed && !menu.isPointerOverPopup()
+                    && !overOverview && !editingBuildingName && preview.allowed && buildButton.leftClicked();
+            }
+            const String message = !preview.allowed
+                ? Unicode::FromUTF8(std::string(preview.error_message.data(), preview.error_message.size()))
+                : (!touchBuilding && canTurn ? U"Space で向きを切り替え" : U"");
+            if (!message.isEmpty()) {
+                const auto label = font12(message);
+                const Vec2 center{Scene::Width() / 2.0, touchBuilding ? 119.0 : 58.0};
+                label.regionAt(center).stretched(9, 4).rounded(4).draw(Color(26, 35, 44, 235));
+                label.drawAt(center, Palette::White);
+            }
+        }
+
+        if (MouseL.down()) {
+            buildGesture = selectedAddon && overTarget && !touchBuilding && !turnPressed;
+        }
+        if (!MouseL.pressed()) {
+            buildGesture = false;
+            lastBuildTile.reset();
+            buildErrorShown = false;
+        }
+        if (selectedAddon && (confirmTouchBuild || (buildGesture && MouseL.pressed() && overTarget))) {
+            if (confirmTouchBuild || !lastBuildTile || lastBuildTile->x != target.coordinate.x
+                || lastBuildTile->y != target.coordinate.y) {
+                const bool built = map.build(target, cursor_before, selectedAddon, true, selectedDirection);
+                if (!built && !buildErrorShown && !map.getLastBuildError().isEmpty()) {
+                    UnitaryTools::showErrorMessage(U"建設できません。", map.getLastBuildError());
+                    buildErrorShown = true;
+                }
+                if (built && touchBuilding) {
+                    previewTile.reset();
+                    selectedDirection = DirectionID::Disabled;
+                }
+                lastBuildTile = target.coordinate;
+                updateMap |= built;
+            }
+        }
 
 		if (showBuildingOverview) {
 			CityMap::BuildingOverview currentOverview;

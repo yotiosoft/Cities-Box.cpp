@@ -581,7 +581,7 @@ Rect Menu::zoningPanel() const {
 }
 
 bool Menu::isPointerOverPopup() const {
-	return (m_show_bgm_menu && m_popup_rect.mouseOver())
+	return ((m_show_bgm_menu || m_show_rate_menu || m_show_budget_menu) && m_popup_rect.mouseOver())
 		|| (m_menu_mode == MenuMode::Zoning && zoningPanel().mouseOver());
 }
 

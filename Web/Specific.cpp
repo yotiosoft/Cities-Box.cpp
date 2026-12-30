@@ -10,6 +10,14 @@
 #include "Specific.hpp"
 #include <emscripten.h>
 
+EM_JS(int, citiesBoxIsTouchInput, (), {
+    return Module.citiesBoxTouchInput ? 1 : 0;
+});
+
+bool specific::isTouchInput() {
+    return citiesBoxIsTouchInput() != 0;
+}
+
 EM_JS(int, citiesBoxMapEdgeTouchDirection, (int sceneWidth, int mapBottom,
 	double sceneOriginX, double sceneOriginY, double sceneUnitsPerPixel,
 	int popupX, int popupY, int popupWidth, int popupHeight), {
@@ -26,6 +34,9 @@ EM_JS(int, citiesBoxMapEdgeTouchDirection, (int sceneWidth, int mapBottom,
 		const buttons = [];
 		const target = canvas.parentElement;
 		canvas.style.touchAction = "none";
+		canvas.addEventListener("pointerdown", (event) => {
+			Module.citiesBoxTouchInput = event.pointerType === "touch";
+		}, true);
 
 		if (navigator.maxTouchPoints > 0 || matchMedia("(any-pointer: coarse)").matches) {
 			const controls = [

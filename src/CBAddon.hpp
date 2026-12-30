@@ -85,6 +85,7 @@ public:
 	map<RateID::Type, EffectStruct> getEffects();
 
 	// 収容人数または最大従業員数を取得
+	uint32 getBuildLimit() const { return m_build_limit; }
 	int getMaximumCapacity() const { return m_maximum_capacity; }
 	int64 getMonthlyMaintenancePolice() const { return m_monthly_maintenance_police; }
 	int64 getMonthlyMaintenanceFire() const { return m_monthly_maintenance_fire; }
@@ -147,6 +148,7 @@ protected:
 	
 	// 収容人数 or 最大従業員数
 	int m_maximum_capacity = 0;
+	uint32 m_build_limit = 0;
 	int64 m_monthly_maintenance_police = 0;
 	int64 m_monthly_maintenance_fire = 0;
 	int64 m_monthly_maintenance_post = 0;

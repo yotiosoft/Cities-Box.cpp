@@ -74,7 +74,6 @@ private:
 	RenderTexture m_render;
 	
 	map<String, Button> m_button;
-	map<RateID::Type, Button> m_rate_button;
 	
 	MenuMode::Type m_menu_mode;
 	
@@ -105,13 +104,14 @@ private:
 	rust::Vec<rust::citymap::MonthlyCityRecord> m_monthly_history;
 	double m_information_refresh_time = 0.0;
 	Rect informationPanel() const;
+	Rect ratePanel() const;
 	int m_bgm_scroll;
 	Rect m_popup_rect;
 	Rect m_zone_button_rect;
 	Rect zoningPanel() const;
 	void zoningMenu();
 	Optional<rust::citymap::ZoneKind> m_selected_zone;
-	RateID::Type m_show_rate_id;
+	StatisticsView m_statistics_view = StatisticsView::None;
 	
 };
 

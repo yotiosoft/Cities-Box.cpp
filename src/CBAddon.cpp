@@ -272,7 +272,7 @@ bool CBAddon::isCorrectCondition(TypeID::Type type_id, DirectionID::Type directi
     return true;
 }
 
-Array<CategoryID::Type> CBAddon::getCategories() {
+const Array<CategoryID::Type>& CBAddon::getCategories() const {
 	return m_addon_categories;
 }
 

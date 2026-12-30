@@ -951,6 +951,8 @@ namespace rust {
     struct BuildPlacement;
     struct BuildDecision;
     enum class ZoneKind : ::std::int32_t;
+    enum class DistrictKind : ::std::uint8_t;
+    enum class NoiseBand : ::std::uint8_t;
     struct ZoneAddon;
     struct ZoningInputs;
     struct ZoneBuilding;
@@ -1481,6 +1483,31 @@ enum class ZoneKind : ::std::int32_t {
 };
 #endif // CXXBRIDGE1_ENUM_rust$citymap$ZoneKind
 
+#ifndef CXXBRIDGE1_ENUM_rust$citymap$DistrictKind
+#define CXXBRIDGE1_ENUM_rust$citymap$DistrictKind
+enum class DistrictKind : ::std::uint8_t {
+  None = 0,
+  Residential = 1,
+  Commercial = 2,
+  Office = 3,
+  Industrial = 4,
+  Farm = 5,
+  Public = 6,
+};
+#endif // CXXBRIDGE1_ENUM_rust$citymap$DistrictKind
+
+#ifndef CXXBRIDGE1_ENUM_rust$citymap$NoiseBand
+#define CXXBRIDGE1_ENUM_rust$citymap$NoiseBand
+enum class NoiseBand : ::std::uint8_t {
+  AtMostMinus50 = 0,
+  Minus49ToMinus1 = 1,
+  Zero = 2,
+  OneTo30 = 3,
+  From31To60 = 4,
+  AtLeast61 = 5,
+};
+#endif // CXXBRIDGE1_ENUM_rust$citymap$NoiseBand
+
 #ifndef CXXBRIDGE1_STRUCT_rust$citymap$ZoneAddon
 #define CXXBRIDGE1_STRUCT_rust$citymap$ZoneAddon
 struct ZoneAddon final {
@@ -1579,6 +1606,7 @@ struct AutosaveEntry final {
 #define CXXBRIDGE1_STRUCT_rust$citymap$RustCityMap
 struct RustCityMap final : public ::rust::Opaque {
   ::rust::citymap::ZoneKind zone_at(::std::int32_t x, ::std::int32_t y) const noexcept;
+  ::rust::citymap::DistrictKind district_at(::std::int32_t x, ::std::int32_t y, ::rust::Slice<::std::uint64_t const> object_categories) const noexcept;
   bool set_zone(::rust::citymap::BuildTile tile, ::rust::citymap::ZoneKind zone) noexcept;
   bool will_run_zoning(::std::int32_t minutes_delta) const noexcept;
   ::rust::citymap::ConnectableNetworkAnalysis rebuild_connectable_network(::rust::Vec<::rust::citymap::ConnectableNetworkNode> nodes) noexcept;
@@ -1628,6 +1656,10 @@ private:
   };
 };
 #endif // CXXBRIDGE1_STRUCT_rust$citymap$RustCityMap
+
+::rust::citymap::NoiseBand noise_band(::std::int32_t noise_rate) noexcept;
+
+::std::int32_t tile_happiness(::rust::citymap::DemandTileState const &tile) noexcept;
 
 ::rust::Box<::rust::citymap::RustCityMap> new_city_map() noexcept;
 

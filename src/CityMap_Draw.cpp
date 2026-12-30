@@ -16,6 +16,17 @@ namespace {
 		const Vec2 center = mapViewportCenter();
 		return center + (position - center) / zoom;
 	}
+
+	RateID::Type spriteTintRate(StatisticsView view) {
+		switch (view) {
+		case StatisticsView::LandPrice: return RateID::LandPrice;
+		case StatisticsView::Crime: return RateID::CrimeRate;
+		case StatisticsView::Education: return RateID::EducationRate;
+		default: return RateID::None;
+		}
+	}
+
+	constexpr int StatisticsOpacity = 160;
 }
 
 Color CityMap::zoneColor(rust::citymap::ZoneKind zone) {
@@ -32,6 +43,42 @@ Color CityMap::zoneColor(rust::citymap::ZoneKind zone) {
 	}
 }
 
+Color CityMap::districtColor(rust::citymap::DistrictKind district) {
+	using rust::citymap::DistrictKind;
+	switch (district) {
+	case DistrictKind::Residential: return zoneColor(rust::citymap::ZoneKind::LowResidential);
+	case DistrictKind::Commercial: return zoneColor(rust::citymap::ZoneKind::LowCommercial);
+	case DistrictKind::Office: return zoneColor(rust::citymap::ZoneKind::Office);
+	case DistrictKind::Industrial: return zoneColor(rust::citymap::ZoneKind::Industrial);
+	case DistrictKind::Farm: return zoneColor(rust::citymap::ZoneKind::Farm);
+	case DistrictKind::Public: return Color(238, 128, 174);
+	default: return Color(0, 0, 0, 0);
+	}
+}
+
+Color CityMap::happinessColor(int happiness) {
+	const Color low(225, 67, 99);
+	const Color medium(232, 184, 78);
+	const Color high(62, 186, 218);
+	if (happiness <= 10) {
+		return low.lerp(medium, Clamp((happiness + 30.0) / 40.0, 0.0, 1.0));
+	}
+	return medium.lerp(high, Clamp((happiness - 10.0) / 30.0, 0.0, 1.0));
+}
+
+Color CityMap::noiseColor(rust::citymap::NoiseBand band) {
+	using rust::citymap::NoiseBand;
+	switch (band) {
+	case NoiseBand::AtMostMinus50: return Color(48, 111, 223);
+	case NoiseBand::Minus49ToMinus1: return Color(86, 205, 230);
+	case NoiseBand::Zero: return Color(148, 156, 160);
+	case NoiseBand::OneTo30: return Color(245, 213, 69);
+	case NoiseBand::From31To60: return Color(243, 143, 54);
+	case NoiseBand::AtLeast61: return Color(236, 66, 76);
+	default: return Color(0, 0, 0, 0);
+	}
+}
+
 void CityMap::draw(CameraStruct camera, CursorStruct& cursor) {
 	const TimeStruct cityTime = getSimulationSnapshot().time;
 	const auto [first, end] = m_get_draw_area(camera);
@@ -40,6 +87,9 @@ void CityMap::draw(CameraStruct camera, CursorStruct& cursor) {
 	const Transformer2D zoom(Mat3x2::Scale(camera.zoom, Float2{mapViewportCenter()}));
 	// 透明な隣接ピクセルとの補間によるタイル境界のにじみを防ぐ。
 	const ScopedRenderStates2D sampler(SamplerState::ClampNearest);
+
+	const auto tintRate = spriteTintRate(m_statistics_view);
+	Array<uint64_t> objectCategories;
 
 	// マップを描画
 	for (int y = first.y; y < end.y; y++) {
@@ -55,17 +105,50 @@ void CityMap::draw(CameraStruct camera, CursorStruct& cursor) {
 			// 一マス分描画
 			if (drawPos.x >= topLeft.x - CHIP_SIZE && drawPos.y >= topLeft.y - CHIP_SIZE / 2
 				&& drawPos.x <= bottomRight.x && drawPos.y <= bottomRight.y + CHIP_SIZE * 2) {
-				m_tiles[y][x].draw(m_show_rate, drawPos, cityTime);
-				const auto zone = m_rust_core->zone_at(x, y);
-				if (zone != rust::citymap::ZoneKind::None && !m_build_tile(x, y).has_structure) {
+				auto& tile = m_tiles[y][x];
+				tile.draw(tintRate, drawPos, cityTime);
+				Color overlay(0, 0, 0, 0);
+				switch (m_statistics_view) {
+				case StatisticsView::None: {
+					const auto zone = m_rust_core->zone_at(x, y);
+					if (zone != rust::citymap::ZoneKind::None && !m_build_tile(x, y).has_structure) {
+						overlay = zoneColor(zone);
+					}
+					break;
+				}
+				case StatisticsView::District:
+					// Each object is referenced by every tile in its footprint.
+					objectCategories.clear();
+					for (const auto& entry : tile.objects()) {
+						const auto* addon = entry.object_p->getAddonP();
+						if (!addon) continue;
+						uint64_t categories = 0;
+						for (const auto category : addon->getCategories()) {
+							categories |= uint64_t{1} << category;
+						}
+						objectCategories.push_back(categories);
+					}
+					overlay = districtColor(m_rust_core->district_at(x, y,
+						{objectCategories.data(), objectCategories.size()}));
+					break;
+				case StatisticsView::Happiness:
+					overlay = happinessColor(rust::citymap::tile_happiness(m_demand_tile(tile)));
+					break;
+				case StatisticsView::Noise:
+					overlay = noiseColor(rust::citymap::noise_band(tile.getRate(RateID::NoiseRate)));
+					break;
+				default:
+					break;
+				}
+				if (overlay.a != 0) {
 					const double left = drawPos.x;
 					const double top = drawPos.y;
 					const double half = CHIP_SIZE / 2.0;
 					const double quarter = CHIP_SIZE / 4.0;
-					const auto color = zoneColor(zone);
-					Quad{Vec2{left + half, top}, Vec2{left + CHIP_SIZE, top + quarter},
-						Vec2{left + half, top + half}, Vec2{left, top + quarter}}
-						.draw(Color(color.r, color.g, color.b, 160)).drawFrame(1, color);
+					const Quad diamond{Vec2{left + half, top}, Vec2{left + CHIP_SIZE, top + quarter},
+						Vec2{left + half, top + half}, Vec2{left, top + quarter}};
+					diamond.draw(Color(overlay.r, overlay.g, overlay.b, StatisticsOpacity));
+					if (m_statistics_view == StatisticsView::None) diamond.drawFrame(1, overlay);
 				}
 			}
 
@@ -172,6 +255,6 @@ pair<CoordinateStruct, CoordinateStruct> CityMap::m_get_draw_area(CameraStruct c
 	};
 }
 
-void CityMap::setShowRate(RateID::Type rate_id) {
-	m_show_rate = rate_id;
+void CityMap::setStatisticsView(StatisticsView view) {
+	m_statistics_view = view;
 }

@@ -81,7 +81,7 @@ pub(super) fn average_happiness(tiles: &[ffi::DemandTileState]) -> i32 {
     (total / tiles.len() as i64).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
 }
 
-fn tile_happiness(tile: &ffi::DemandTileState) -> i32 {
+pub(crate) fn tile_happiness(tile: &ffi::DemandTileState) -> i32 {
     // HSPの日次処理式を移植。各項はHSPのint変換と同じく個別に切り捨てる。
     let land_price = ((f64::from(tile.land_price) / 200.0) * 100.0 * 0.40) as i32;
     let crime = (f64::from(tile.crime_rate / 50) * 0.20) as i32;
@@ -171,6 +171,20 @@ mod tests {
             serial_number: kind,
             maximum_capacity: capacity,
             workers: 0,
+        }
+    }
+
+    #[test]
+    fn tile_happiness_reflects_each_current_rate() {
+        for (tile, expected) in [
+            (demand_tile_with_noise(50, 0, 0, 0), 10),
+            (demand_tile_with_noise(100, 0, 0, 0), 20),
+            (demand_tile_with_noise(50, 250, 0, 0), 9),
+            (demand_tile_with_noise(50, 0, 60, 0), 30),
+            (demand_tile_with_noise(50, 0, 0, 30), 4),
+            (demand_tile_with_noise(50, 0, 0, -30), 16),
+        ] {
+            assert_eq!(tile_happiness(&tile), expected);
         }
     }
 

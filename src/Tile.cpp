@@ -94,13 +94,9 @@ map<RateID::Type, int> Tile::getRate() {
 	return rate;
 }
 
-int Tile::getRate(RateID::Type rate_id) {
-	if (rate.find(rate_id) != rate.end()) {
-		return rate[rate_id];
-	}
-	else {
-		return 0;
-	}
+int Tile::getRate(RateID::Type rate_id) const {
+	const auto it = rate.find(rate_id);
+	return it == rate.end() ? 0 : it->second;
 }
 // 引数のアドオンがタイル上に存在するか？
 bool Tile::hasAddon(CBAddon* addon_p) {
@@ -168,20 +164,9 @@ int Tile::countObjects() {
 
 // 描画
 void Tile::draw(RateID::Type arg_show_rate_id, PositionStruct arg_draw_position, TimeStruct arg_time) {
-	// 描画
-	for (int i=0; i<(int)m_objects.size(); i++) {
-		int rate;
-		Color rateColor = Color(0, 0, 0, 0);
-		if (arg_show_rate_id != RateID::None) {
-			rate = getRate(arg_show_rate_id);
-			if (arg_show_rate_id == RateID::CrimeRate) {
-				rateColor = m_get_rate_color(rate, false, 0);
-			}
-			else {
-				rateColor = m_get_rate_color(rate, true, 50);
-			}
-		}
-
+	const Color rateColor = arg_show_rate_id == RateID::None
+		? Color(0, 0, 0, 0) : Tile::rateColor(arg_show_rate_id, getRate(arg_show_rate_id));
+	for (int i = 0; i < static_cast<int>(m_objects.size()); ++i) {
 		// もしObjectがdeletedならオブジェクトを削除
 		if (m_objects[i].object_p->isDeleted()) {
 			m_objects.remove_at(i);
@@ -243,27 +228,11 @@ void Tile::clearAll() {
 	students = 0;
 }
 
-Color Tile::m_get_rate_color(int rate, bool upper, int standard) {
-	Color ret(50, 50, 50);
-	
-	if (upper) {
-		if (rate > standard) {
-			ret.b += (rate-standard) * 1.27;
-		}
-		else if (rate < standard) {
-			ret.r += (standard-rate) * 1.27;
-		}
-		return ret;
-	}
-	
-	if (rate < standard) {
-		ret.b += (standard-rate) * 1.27;
-	}
-	else if (rate > standard) {
-		ret.r += (rate-standard) * 1.27;
-	}
-	
-	return ret;
+Color Tile::rateColor(RateID::Type rate, int value) {
+	const double difference = rate == RateID::CrimeRate ? -static_cast<double>(value)
+		: static_cast<double>(value) - 50.0;
+	const int intensity = static_cast<int>(Min(255.0, 50.0 + Abs(difference) * 1.27));
+	return difference < 0 ? Color(intensity, 50, 50) : Color(50, 50, intensity);
 }
 
 bool Tile::m_is_objects_category_match(Object* obj1, Object* obj2) {

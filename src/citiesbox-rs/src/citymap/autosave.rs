@@ -541,6 +541,19 @@ mod tests {
     }
 
     #[test]
+    fn new_city_enables_weather_and_night_shading() {
+        let mut city = new_city_map();
+        let mut settings = city.city_settings();
+        settings.change_weather = false;
+        settings.dark_on_night = false;
+        assert!(city.update_city_settings(settings).is_empty());
+
+        city.set_new_city_metadata("新しい都市".into(), "Normal".into());
+        let settings = city.city_settings();
+        assert!(settings.change_weather && settings.dark_on_night);
+    }
+
+    #[test]
     fn legacy_map_defaults_to_weather_and_night_shading_enabled() {
         let storage = TestStorage::new();
         let directory = storage.autosaves();

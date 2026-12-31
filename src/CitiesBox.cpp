@@ -23,7 +23,8 @@ namespace {
 			const double width = Scene::Width();
 			const double height = Scene::Height() - UIConfig::MenuBarHeight;
 			if (width <= 0 || height <= 0) return;
-			for (size_t i = 0; i < m_particles.size(); ++i) {
+			const size_t count = snow ? snowParticleCount : rainParticleCount;
+			for (size_t i = 0; i < count; ++i) {
 				const auto& particle = m_particles[i];
 				const double speed = (snow ? 52.0 : 255.0) * particle.speed;
 				const double y = std::fmod(particle.y * (height + 24.0) + m_time * speed, height + 24.0) - 24.0;
@@ -46,8 +47,10 @@ namespace {
 		}
 
 	private:
+		static constexpr size_t rainParticleCount = 70;
+		static constexpr size_t snowParticleCount = 50;
 		struct Particle { double x, y, speed; };
-		std::array<Particle, 50> m_particles;
+		std::array<Particle, rainParticleCount> m_particles;
 		double m_time = 0.0;
 	};
 

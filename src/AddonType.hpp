@@ -62,7 +62,7 @@ private:
 	bool m_is_there(DirectionID::Type direction_id);
 	
 	// レイヤの重ね合わせ
-	Image m_compose_layers(LayerType::Type layerType, bool darkOnNight);
+	Image m_compose_layers(LayerType::Type layerType);
 	
 	// DirectionIDs
 	Array<DirectionID::Type> m_addon_direction_ids;
@@ -92,7 +92,6 @@ private:
 	
 	// 更新前の日時のLayerType
 	LayerType::Type m_before_layer_type = LayerType::Ground;
-	bool m_before_full_layer = true;
 };
 
 #endif /* AddonType_hpp */

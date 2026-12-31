@@ -4,6 +4,8 @@ impl RustCityMap {
     pub(super) fn set_new_city_metadata(&mut self, city_name: String, addon_set_name: String) {
         self.simulation.time_control = Default::default();
         self.simulation.weather = Default::default();
+        self.change_weather = true;
+        self.dark_on_night = true;
         self.tiles.clear();
         self.simulation.replace_monthly_history(Vec::new());
         self.city_id = super::autosave::new_city_id();

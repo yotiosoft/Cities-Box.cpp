@@ -50,13 +50,13 @@ PositionStruct AddonType::getPosition(DirectionID::Type directionID, PositionStr
 }
 
 Texture AddonType::getTexture(TimeStruct time, bool darkOnNight) {
+	// Night effects are disabled together. Keep the season and use its daytime art.
+	if (!darkOnNight) time.hour = 12;
 	const auto timeLayer = UnitaryTools::timeToLayerType(time);
 	const auto layer = m_layer_exists_list[timeLayer] ? timeLayer : m_get_default_layer(timeLayer);
-	const bool useFullLayer = darkOnNight || m_get_default_layer(layer) == LayerType::Normal;
-	if (m_texture.isEmpty() || m_before_layer_type != layer || m_before_full_layer != useFullLayer) {
+	if (m_texture.isEmpty() || m_before_layer_type != layer) {
 		m_before_layer_type = layer;
-		m_before_full_layer = useFullLayer;
-		m_texture = Texture(useFullLayer ? m_images.at(layer) : m_compose_layers(layer, false));
+		m_texture = Texture(m_images.at(layer));
 	}
 	return m_texture;
 }
@@ -124,7 +124,7 @@ void AddonType::m_make_all_textures() {
 			continue;
 		}
 		
-		m_images[AllLayerTypes[i]] = m_compose_layers(AllLayerTypes[i], true);
+		m_images[AllLayerTypes[i]] = m_compose_layers(AllLayerTypes[i]);
 	}
 }
 
@@ -136,17 +136,17 @@ bool AddonType::m_is_there(DirectionID::Type direction_id) {
 	return true;
 }
 
-Image AddonType::m_compose_layers(LayerType::Type layerType, bool darkOnNight) {
+Image AddonType::m_compose_layers(LayerType::Type layerType) {
 	Image result(m_layers.front().getImage().size(), Color{0, 0});
 	const Color shade = UnitaryTools::nightShading(layerType);
-	const bool shadeBase = darkOnNight && shade.a != 0;
+	const bool shadeBase = shade.a != 0;
 	Grid<uint8> emissive;
 	if (shadeBase) emissive.resize(result.size(), 0);
 
 	for (auto& layer : m_layers) {
 		if (!layer.isEnable(layerType)) continue;
 
-		const bool lighting = shade.a != 0 && !layer.isEnable(LayerType::Normal);
+		const bool lighting = shadeBase && !layer.isEnable(LayerType::Normal);
 		const Image image = layer.getImage();
 		for (int y = 0; y < image.height(); ++y) {
 			for (int x = 0; x < image.width(); ++x) {
@@ -157,7 +157,6 @@ Image AddonType::m_compose_layers(LayerType::Type layerType, bool darkOnNight) {
 				// Night images can contain dark replacement pixels as well as lights.
 				const bool glows = lighting && (base.a == 0
 					|| pixel.grayscale0_255() > base.grayscale0_255());
-				if (!darkOnNight && lighting && !glows) continue;
 				base = pixel;
 				if (shadeBase) emissive[y][x] = glows;
 			}

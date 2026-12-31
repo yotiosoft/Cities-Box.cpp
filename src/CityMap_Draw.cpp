@@ -79,9 +79,13 @@ Color CityMap::noiseColor(rust::citymap::NoiseBand band) {
 	}
 }
 
-void CityMap::draw(CameraStruct camera, CursorStruct& cursor) {
+void CityMap::draw(CameraStruct camera, CursorStruct& cursor, Optional<bool> nightPreview) {
 	const TimeStruct cityTime = getSimulationSnapshot().time;
-	const bool darkOnNight = citySettings().dark_on_night;
+	const bool darkOnNight = nightPreview ? *nightPreview : citySettings().dark_on_night;
+	const Color shade = darkOnNight
+		? UnitaryTools::nightShading(UnitaryTools::timeToLayerType(cityTime)) : Color{0, 0};
+	// Shade the backdrop and map colors before compositing foreground lighting.
+	if (shade.a != 0) Rect{Scene::Size()}.draw(shade);
 	const auto [first, end] = m_get_draw_area(camera);
 	const Vec2 topLeft = unzoomedMapPoint(Vec2{0, 0}, camera.zoom);
 	const Vec2 bottomRight = unzoomedMapPoint(Vec2{Scene::Size()}, camera.zoom);
@@ -148,8 +152,9 @@ void CityMap::draw(CameraStruct camera, CursorStruct& cursor) {
 					const double quarter = CHIP_SIZE / 4.0;
 					const Quad diamond{Vec2{left + half, top}, Vec2{left + CHIP_SIZE, top + quarter},
 						Vec2{left + half, top + half}, Vec2{left, top + quarter}};
-					diamond.draw(Color(overlay.r, overlay.g, overlay.b, StatisticsOpacity));
-					if (m_statistics_view == StatisticsView::None) diamond.drawFrame(1, overlay);
+					const Color shadedOverlay = UnitaryTools::applyNightShading(overlay, shade);
+					diamond.draw(Color{shadedOverlay, StatisticsOpacity});
+					if (m_statistics_view == StatisticsView::None) diamond.drawFrame(1, shadedOverlay);
 				}
 			}
 

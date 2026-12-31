@@ -52,11 +52,11 @@ PositionStruct AddonType::getPosition(DirectionID::Type directionID, PositionStr
 Texture AddonType::getTexture(TimeStruct time, bool darkOnNight) {
 	const auto timeLayer = UnitaryTools::timeToLayerType(time);
 	const auto layer = m_layer_exists_list[timeLayer] ? timeLayer : m_get_default_layer(timeLayer);
-	const bool shaded = darkOnNight || (!m_is_evening(layer) && !m_is_night(layer));
-	if (m_texture.isEmpty() || m_before_layer_type != layer || m_before_dark_on_night != shaded) {
+	const bool useFullLayer = darkOnNight || m_get_default_layer(layer) == LayerType::Normal;
+	if (m_texture.isEmpty() || m_before_layer_type != layer || m_before_full_layer != useFullLayer) {
 		m_before_layer_type = layer;
-		m_before_dark_on_night = shaded;
-		m_texture = Texture(shaded ? m_images.at(layer) : m_compose_layers(layer, false));
+		m_before_full_layer = useFullLayer;
+		m_texture = Texture(useFullLayer ? m_images.at(layer) : m_compose_layers(layer, false));
 	}
 	return m_texture;
 }
@@ -137,44 +137,44 @@ bool AddonType::m_is_there(DirectionID::Type direction_id) {
 }
 
 Image AddonType::m_compose_layers(LayerType::Type layerType, bool darkOnNight) {
-	Image result(m_layers[0].getImage().size());
+	Image result(m_layers.front().getImage().size(), Color{0, 0});
+	const Color shade = UnitaryTools::nightShading(layerType);
+	const bool shadeBase = darkOnNight && shade.a != 0;
+	Grid<uint8> emissive;
+	if (shadeBase) emissive.resize(result.size(), 0);
+
 	for (auto& layer : m_layers) {
 		if (!layer.isEnable(layerType)) continue;
 
+		const bool lighting = shade.a != 0 && !layer.isEnable(LayerType::Normal);
 		const Image image = layer.getImage();
-		const Color transparent = layer.getTransparentColor();
 		for (int y = 0; y < image.height(); ++y) {
 			for (int x = 0; x < image.width(); ++x) {
 				const Color pixel = image[y][x];
-				if (pixel.r != transparent.r || pixel.g != transparent.g || pixel.b != transparent.b) {
-					result[y][x] = pixel;
-				}
+				if (pixel.a == 0) continue;
+
+				Color& base = result[y][x];
+				// Night images can contain dark replacement pixels as well as lights.
+				const bool glows = lighting && (base.a == 0
+					|| pixel.grayscale0_255() > base.grayscale0_255());
+				if (!darkOnNight && lighting && !glows) continue;
+				base = pixel;
+				if (shadeBase) emissive[y][x] = glows;
 			}
 		}
-		if (darkOnNight && layer.isEnable(LayerType::Normal)) {
-			if (m_is_evening(layerType)) {
-				UnitaryTools::blendColorAndImage(result, Color(255, 135, 0, 50));
-			}
-			else if (m_is_night(layerType)) {
-				UnitaryTools::blendColorAndImage(result, Color(0, 0, 0, 200));
+	}
+
+	if (shadeBase) {
+		for (int y = 0; y < result.height(); ++y) {
+			for (int x = 0; x < result.width(); ++x) {
+				Color& pixel = result[y][x];
+				if (pixel.a && !emissive[y][x]) {
+					pixel = UnitaryTools::applyNightShading(pixel, shade);
+				}
 			}
 		}
 	}
 	return result;
-}
-
-bool AddonType::m_is_evening(LayerType::Type layer_type) {
-	if (m_get_default_layer(layer_type) == LayerType::Evening) {
-		return true;
-	}
-	return false;
-}
-
-bool AddonType::m_is_night(LayerType::Type layer_type) {
-	if (m_get_default_layer(layer_type) == LayerType::Night) {
-		return true;
-	}
-	return false;
 }
 
 LayerType::Type AddonType::m_get_default_layer(LayerType::Type layer_type) {

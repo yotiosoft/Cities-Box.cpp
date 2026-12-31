@@ -349,18 +349,18 @@ void CitiesBox() {
 			buildGesture = false;
 			paintingZone = false;
 			editingBuildingName = false;
-			bool redrawSettingsBackground = true;
-			general_setting.cityScreen(fonts, map, bgm, [&](bool applied) {
+			Optional<bool> drawnNightPreview;
+			general_setting.cityScreen(fonts, map, bgm, [&](bool applied, bool previewDarkOnNight) {
 				if (applied) menu.refreshCityInformation();
-				if (applied || redrawSettingsBackground || bufferTexture.size() != Scene::Size()) {
+				if (drawnNightPreview != previewDarkOnNight || bufferTexture.size() != Scene::Size()) {
 					if (bufferTexture.size() != Scene::Size()) {
 						bufferTexture = RenderTexture(Scene::Size(), Color(30, 30, 30));
 						detailsBar.setPos(PositionStruct{Scene::Width() - UIConfig::DetailsBarWidth, 10});
 					}
 					bufferTexture.clear(Color(30, 30, 30));
 					const ScopedRenderTarget2D target(bufferTexture);
-					map.draw(camera, cursor);
-					redrawSettingsBackground = false;
+					map.draw(camera, cursor, previewDarkOnNight);
+					drawnNightPreview = previewDarkOnNight;
 				}
 				bufferTexture.draw(0, 0);
 				simulation = map.getSimulationSnapshot();

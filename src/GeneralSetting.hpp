@@ -20,7 +20,7 @@ public:
 	// 設定画面
 	void screen(Font& font16) override;
 	void cityScreen(std::array<Font, 3>& fonts, CityMap& map, Sound& bgm,
-		const std::function<void(bool)>& drawGame);
+		const std::function<void(bool applied, bool darkOnNightPreview)>& drawGame);
 	static std::array<Font, 3> displayFonts();
 	
 	// 開発者モードの取得
@@ -31,7 +31,7 @@ public:
 	
 private:
 	void show(Font& font16, std::array<Font, 3>* fonts, CityMap* map, Sound* bgm,
-		const std::function<void(bool)>& drawGame);
+		const std::function<void(bool applied, bool darkOnNightPreview)>& drawGame);
 	bool m_developer_mode = false;
 };
 

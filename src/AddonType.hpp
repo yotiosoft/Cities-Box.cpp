@@ -64,12 +64,6 @@ private:
 	// レイヤの重ね合わせ
 	Image m_compose_layers(LayerType::Type layerType, bool darkOnNight);
 	
-	// 指定したLayerTypeが夕方に該当するか？
-	bool m_is_evening(LayerType::Type layer_type);
-	
-	// 指定したLayerTypeが夜間に該当するか？
-	bool m_is_night(LayerType::Type layer_type);
-	
 	// DirectionIDs
 	Array<DirectionID::Type> m_addon_direction_ids;
 	
@@ -98,7 +92,7 @@ private:
 	
 	// 更新前の日時のLayerType
 	LayerType::Type m_before_layer_type = LayerType::Ground;
-	bool m_before_dark_on_night = true;
+	bool m_before_full_layer = true;
 };
 
 #endif /* AddonType_hpp */

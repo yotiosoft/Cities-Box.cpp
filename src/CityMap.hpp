@@ -65,7 +65,7 @@ public:
 	void loadingScreen();
 	
 	// マップの描画
-	void draw(CameraStruct camera, CursorStruct& cursor);
+	void draw(CameraStruct camera, CursorStruct& cursor, Optional<bool> nightPreview = none);
 	
 	// Addon構造体の取得
 	Array<CBAddon> getAddon(CoordinateStruct coordinate);

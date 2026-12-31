@@ -95,12 +95,12 @@ void GeneralSetting::screen(Font& font16) {
 }
 
 void GeneralSetting::cityScreen(std::array<Font, 3>& fonts, CityMap& map, Sound& bgm,
-	const std::function<void(bool)>& drawGame) {
+	const std::function<void(bool applied, bool darkOnNightPreview)>& drawGame) {
 	show(fonts[0], &fonts, &map, &bgm, drawGame);
 }
 
 void GeneralSetting::show(Font& font16, std::array<Font, 3>* fonts, CityMap* map, Sound* bgm,
-	const std::function<void(bool)>& drawGame) {
+	const std::function<void(bool applied, bool darkOnNightPreview)>& drawGame) {
 	auto settings = map ? map->citySettings() : rust::citymap::CitySettings{};
 	TextEditState cityName{fromRust(settings.city_name)};
 	TextEditState mayorName{fromRust(settings.mayor_name)};
@@ -118,7 +118,7 @@ void GeneralSetting::show(Font& font16, std::array<Font, 3>* fonts, CityMap* map
 	bool changedCursorStyle = true;
 	while (System::Update()) {
 		if (OS == "Windows" && changedCursorStyle) specific::changeCursor();
-		if (drawGame) drawGame(redrawMap);
+		if (drawGame) drawGame(redrawMap, settings.dark_on_night);
 		redrawMap = false;
 
 		const int width = Min(Scene::Width(), 490);
@@ -141,7 +141,13 @@ void GeneralSetting::show(Font& font16, std::array<Font, 3>* fonts, CityMap* map
 			drawNameField(cityName, Point(fieldX, top + 52), fieldWidth);
 			drawNameField(mayorName, Point(fieldX, top + 91), fieldWidth);
 			SimpleGUI::CheckBox(settings.change_weather, U"天候の変化", Vec2(x, top + 129));
-			SimpleGUI::CheckBox(settings.dark_on_night, U"夜間は暗くする", Vec2(x + 185, top + 129));
+			if (SimpleGUI::CheckBox(settings.dark_on_night, U"夜間は暗くする", Vec2(x + 185, top + 129))) {
+				const auto time = map->getSimulationSnapshot().time;
+				const auto layer = UnitaryTools::timeToLayerType(time);
+				const bool lowLight = UnitaryTools::nightShading(layer).a != 0;
+				cityStatus = lowLight ? U"プレビュー中。「適用」で確定します。"
+					: U"夜間に効果が出ます。「適用」で確定します。";
+			}
 			if (SimpleGUI::Button(U"適用", Vec2(x, top + 169), 94)) {
 				settings.city_name = rust::String(cityName.text.toUTF8());
 				settings.mayor_name = rust::String(mayorName.text.toUTF8());

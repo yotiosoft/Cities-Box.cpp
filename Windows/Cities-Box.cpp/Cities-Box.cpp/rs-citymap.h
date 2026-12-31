@@ -925,6 +925,8 @@ namespace rust {
     struct TimeStruct;
     struct RCOIFstruct;
     enum class SimulationSpeed : ::std::uint8_t;
+    enum class Weather : ::std::uint8_t;
+    struct CitySettings;
     struct SimulationSnapshot;
     struct BudgetSettings;
     struct TaxSettings;
@@ -1110,6 +1112,27 @@ enum class SimulationSpeed : ::std::uint8_t {
 };
 #endif // CXXBRIDGE1_ENUM_rust$citymap$SimulationSpeed
 
+#ifndef CXXBRIDGE1_ENUM_rust$citymap$Weather
+#define CXXBRIDGE1_ENUM_rust$citymap$Weather
+enum class Weather : ::std::uint8_t {
+  Sunny = 0,
+  Rain = 1,
+  Snow = 2,
+};
+#endif // CXXBRIDGE1_ENUM_rust$citymap$Weather
+
+#ifndef CXXBRIDGE1_STRUCT_rust$citymap$CitySettings
+#define CXXBRIDGE1_STRUCT_rust$citymap$CitySettings
+struct CitySettings final {
+  ::rust::String city_name;
+  ::rust::String mayor_name;
+  bool change_weather CXX_DEFAULT_VALUE(false);
+  bool dark_on_night CXX_DEFAULT_VALUE(false);
+
+  using IsRelocatable = ::std::true_type;
+};
+#endif // CXXBRIDGE1_STRUCT_rust$citymap$CitySettings
+
 #ifndef CXXBRIDGE1_STRUCT_rust$citymap$SimulationSnapshot
 #define CXXBRIDGE1_STRUCT_rust$citymap$SimulationSnapshot
 struct SimulationSnapshot final {
@@ -1119,6 +1142,7 @@ struct SimulationSnapshot final {
   ::std::int32_t population CXX_DEFAULT_VALUE(0);
   ::std::int32_t money CXX_DEFAULT_VALUE(0);
   ::std::int32_t temperature CXX_DEFAULT_VALUE(0);
+  ::rust::citymap::Weather weather;
   ::rust::citymap::RCOIFstruct demand;
   ::std::int32_t budget_police CXX_DEFAULT_VALUE(0);
   ::std::int32_t budget_fire CXX_DEFAULT_VALUE(0);
@@ -1631,6 +1655,8 @@ struct RustCityMap final : public ::rust::Opaque {
   void add_tile_work_place(::std::int32_t x, ::std::int32_t y, ::std::int32_t kind, ::std::int32_t serial_number) noexcept;
   void add_tile_school(::std::int32_t x, ::std::int32_t y, ::std::int32_t kind, ::std::int32_t serial_number) noexcept;
   ::rust::citymap::SimulationSnapshot simulation_snapshot() const noexcept;
+  ::rust::citymap::CitySettings city_settings() const noexcept;
+  ::rust::String update_city_settings(::rust::citymap::CitySettings settings) noexcept;
   ::std::int32_t consume_elapsed_time(::std::uint64_t elapsed_ns) noexcept;
   void toggle_simulation_pause() noexcept;
   void cycle_simulation_speed() noexcept;
@@ -1678,6 +1704,10 @@ bool connectable_categories_match(::rust::Slice<::std::int32_t const> left, ::ru
 ::rust::citymap::ConnectableNetworkAnalysis analyze_connectable_network(::rust::Vec<::rust::citymap::ConnectableNetworkNode> nodes, ::rust::Vec<::rust::citymap::ConnectableNetworkEdge> edges) noexcept;
 
 bool monthly_autosave_enabled() noexcept;
+
+::std::int32_t display_font() noexcept;
+
+bool set_display_font(::std::int32_t value) noexcept;
 
 ::rust::String set_monthly_autosave_enabled(bool enabled) noexcept;
 

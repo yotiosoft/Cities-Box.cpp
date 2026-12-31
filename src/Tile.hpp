@@ -60,7 +60,7 @@ public:
 	
 	// 描画
 	static Color rateColor(RateID::Type rate, int value);
-	void draw(RateID::Type arg_show_rate_id, PositionStruct arg_draw_position, TimeStruct arg_time);
+	void draw(RateID::Type arg_show_rate_id, PositionStruct arg_draw_position, TimeStruct arg_time, bool darkOnNight);
 	
 	// 特定のオブジェクトを削除
 	bool deleteObject(int arg_object_id);

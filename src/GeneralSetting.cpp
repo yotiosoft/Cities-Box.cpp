@@ -6,51 +6,191 @@
 //
 
 #include "GeneralSetting.hpp"
-#include <rs-citymap.h>
+#include "CityMap.hpp"
+#include "Sound.hpp"
+
+namespace {
+	// IDs are saved across versions and platforms.
+	struct FontChoice {
+		int id;
+		String label;
+		FilePath regular;
+		FilePath bold;
+	};
+
+	Array<FontChoice> fontChoices() {
+		const FilePath dir = specific::getFontsDir();
+		Array<FontChoice> choices{
+			{0, U"Noto Sans CJK JP（既定）", dir + U"/NotoSansCJKjp/NotoSansCJKjp-Regular.otf",
+				dir + U"/NotoSansCJKjp/NotoSansCJKjp-Bold.otf"}
+		};
+#if SIV3D_PLATFORM(WINDOWS)
+		const FilePath windowsFonts = FileSystem::GetFolderPath(SpecialFolder::SystemFonts);
+		choices << FontChoice{1, U"Yu Gothic", windowsFonts + U"/YuGothR.ttc", {}};
+		choices << FontChoice{2, U"Meiryo", windowsFonts + U"/meiryo.ttc", {}};
+#elif SIV3D_PLATFORM(MACOS)
+		choices << FontChoice{3, U"ヒラギノ角ゴ", U"/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc", {}};
+#elif SIV3D_PLATFORM(LINUX)
+		choices << FontChoice{4, U"Noto Serif CJK JP", U"/usr/share/fonts/opentype/noto/NotoSerifCJK-Regular.ttc", {}};
+		choices << FontChoice{5, U"MigMix 1P", U"/usr/share/fonts/truetype/migmix/migmix-1p-regular.ttf", {}};
+		choices << FontChoice{6, U"ロゴたいぷゴシック", U"./example/font/LogoTypeGothic/LogoTypeGothic.otf", {}};
+#elif SIV3D_PLATFORM(WEB)
+		choices << FontChoice{6, U"ロゴたいぷゴシック", U"/fonts/LogoTypeGothic/LogoTypeGothic.otf", {}};
+#endif
+		choices.remove_if([](const FontChoice& choice) {
+			if (choice.id == 0) return false;
+			if (!FileSystem::IsFile(choice.regular)) return true;
+			const Font font(UIConfig::FontLarge, choice.regular);
+			return font.isEmpty() || !font.hasGlyph(U'都') || !font.hasGlyph(U'あ');
+		});
+		return choices;
+	}
+
+	const FontChoice& activeFont(const Array<FontChoice>& choices, int id) {
+		const auto found = std::find_if(choices.begin(), choices.end(),
+			[id](const auto& choice) { return choice.id == id; });
+		return found == choices.end() ? choices.front() : *found;
+	}
+
+	Font loadFont(int size, const FontChoice& choice, const FontChoice& fallback, bool bold = false) {
+		const auto open = [size, bold](const FontChoice& selected) {
+			return Font(size, bold && !selected.bold.isEmpty() ? selected.bold : selected.regular);
+		};
+		Font font = open(choice);
+		if (!font && choice.id != fallback.id) font = open(fallback);
+		if (!font) font = Font(size, Typeface::CJK_Regular_JP);
+		if (!font) font = Font(size);
+		return font;
+	}
+
+	String fromRust(const rust::String& text) {
+		return Unicode::FromUTF8(std::string(text));
+	}
+
+	void drawNameField(TextEditState& input, const Point position, int width) {
+		const auto& font = SimpleGUI::GetFont();
+		const String composing = input.active ? TextInput::GetEditingText() : String{};
+		const double caret = font(input.text.substr(0, input.cursorPos) + composing).region().w;
+		const double scroll = Max(0.0, caret + 24 - width);
+		const double textWidth = font(input.text + composing).region().w;
+		const auto region = SimpleGUI::TextBoxRegion(position, width);
+		const Rect previousScissor = Graphics2D::GetScissorRect();
+		const ScopedRenderStates2D clip(RasterizerState::SolidCullNoneScissor);
+		Graphics2D::SetScissorRect(Rect(position, Size(width, static_cast<int>(std::ceil(region.h)))));
+		SimpleGUI::TextBox(input, Vec2(position.x - scroll, position.y), Max(width + scroll, textWidth + 24));
+		Graphics2D::SetScissorRect(previousScissor);
+	}
+}
+
+std::array<Font, 3> GeneralSetting::displayFonts() {
+	const auto choices = fontChoices();
+	const auto& choice = activeFont(choices, rust::citymap::display_font());
+	return {loadFont(UIConfig::FontLarge, choice, choices.front(), true),
+		loadFont(UIConfig::FontMedium, choice, choices.front()),
+		loadFont(UIConfig::FontSmall, choice, choices.front())};
+}
 
 void GeneralSetting::screen(Font& font16) {
+	show(font16, nullptr, nullptr, nullptr, {});
+}
+
+void GeneralSetting::cityScreen(std::array<Font, 3>& fonts, CityMap& map, Sound& bgm,
+	const std::function<void(bool)>& drawGame) {
+	show(fonts[0], &fonts, &map, &bgm, drawGame);
+}
+
+void GeneralSetting::show(Font& font16, std::array<Font, 3>* fonts, CityMap* map, Sound* bgm,
+	const std::function<void(bool)>& drawGame) {
+	auto settings = map ? map->citySettings() : rust::citymap::CitySettings{};
+	TextEditState cityName{fromRust(settings.city_name)};
+	TextEditState mayorName{fromRust(settings.mayor_name)};
 	bool monthlyAutosave = rust::citymap::monthly_autosave_enabled();
+	bool bgmEnabled = bgm && bgm->isBGMEnabled();
+	String cityStatus;
+	String displayError;
 	String autosaveError;
-	Button return_button(IconFont::LeftWithCircle, 30, 30, PositionStruct{0, 0});
+	const auto choices = fontChoices();
+	int fontId = rust::citymap::display_font();
+	bool redrawMap = false;
+	const Font titleFont = loadFont(UIConfig::FontMedium, choices.front(), choices.front());
 
-	// カーソル変更用の変数
-	// ライブラリ側のWindows版でウィンドウのリサイズ後にカーソルがもとに戻らないバグに対する応急措置
-	Vec2 before_cursor_pos = Cursor::Pos();
-	bool changed_cursor_style = true;
-	
+	Vec2 beforeCursor = Cursor::Pos();
+	bool changedCursorStyle = true;
 	while (System::Update()) {
-		// ウィンドウ内にカーソルが戻ったときに一度隠したカーソルをもとに戻す（Windowsのみ）
-		if (OS == "Windows" && changed_cursor_style) {
-			specific::changeCursor();
-		}
+		if (OS == "Windows" && changedCursorStyle) specific::changeCursor();
+		if (drawGame) drawGame(redrawMap);
+		redrawMap = false;
 
-		Rect(0, 0, Scene::Size().x/5, Scene::Size().y).draw(Color(40, 40, 40));
-		font16(U"設定").draw(60, 23, Palette::White);
-		
-		// メニューボタンの設置
-		return_button.put(PositionStruct{20, 20});				// 戻る
-		font16(U"開発者設定").draw(20, 80, Palette::White);		// 開発者設定
-		
-		// 画面本体
-		int leftmost = Scene::Size().x/5 + 20;
-		SimpleGUI::CheckBox(m_developer_mode, U"", Vec2(leftmost, 30));
-		if (SimpleGUI::CheckBox(monthlyAutosave, U"月次オートセーブ", Vec2(leftmost, 80))) {
-			const auto error = rust::citymap::set_monthly_autosave_enabled(monthlyAutosave);
-			autosaveError = Unicode::FromUTF8(std::string(error));
-			if (!error.empty()) monthlyAutosave = !monthlyAutosave;
-		}
-		font16(autosaveError).draw(leftmost, 125, Palette::Orange);
-		
-		// 戻るボタンの処理
-		if (return_button.push()) {
-			return_button.release();
+		const int width = Min(Scene::Width(), 490);
+		const int left = (Scene::Width() - width) / 2;
+		const int top = map ? Clamp(Scene::Height() - 430, 40, 108) : 20;
+		const int x = left + 16;
+		const int fieldX = x + 73;
+		const int fieldWidth = Max(100, width - 106);
+		Rect(left, top, width, map ? 414 : 236).draw(Color(26, 35, 44, 250)).drawFrame(1, Color(75, 95, 105));
+		font16(map ? U"都市設定" : U"設定").draw(x, top + 9);
+		if (SimpleGUI::Button(map ? U"閉じる" : U"戻る", Vec2(left + width - 110, top + 6), 94)
+			|| (KeyEscape.down() && TextInput::GetEditingText().isEmpty())) {
 			return;
 		}
 
-		// ウィンドウ内にカーソルが戻ったときに矢印カーソルに戻すために一度カーソルを隠す（Windowsのみ）
-		if (OS == "Windows") {
-			changed_cursor_style = specific::isCursorEntered(before_cursor_pos);
+		int displayTop = top + 52;
+		if (map) {
+			titleFont(U"都市名").draw(x, top + 62);
+			titleFont(U"市長名").draw(x, top + 101);
+			drawNameField(cityName, Point(fieldX, top + 52), fieldWidth);
+			drawNameField(mayorName, Point(fieldX, top + 91), fieldWidth);
+			SimpleGUI::CheckBox(settings.change_weather, U"天候の変化", Vec2(x, top + 129));
+			SimpleGUI::CheckBox(settings.dark_on_night, U"夜間は暗くする", Vec2(x + 185, top + 129));
+			if (SimpleGUI::Button(U"適用", Vec2(x, top + 169), 94)) {
+				settings.city_name = rust::String(cityName.text.toUTF8());
+				settings.mayor_name = rust::String(mayorName.text.toUTF8());
+				cityStatus = map->updateCitySettings(settings);
+				if (cityStatus.isEmpty()) {
+					settings = map->citySettings();
+					cityName = TextEditState{fromRust(settings.city_name)};
+					mayorName = TextEditState{fromRust(settings.mayor_name)};
+					cityStatus = U"都市設定を適用しました";
+					redrawMap = true;
+				}
+			}
+			titleFont(cityStatus).draw(x, top + 205, Palette::White);
+			displayTop = top + 233;
 		}
+
+		font16(U"表示設定").draw(x, displayTop);
+		const auto& selectedFont = activeFont(choices, fontId);
+		font16(selectedFont.label).draw(x, displayTop + 38);
+		if (SimpleGUI::Button(U"次のフォント", Vec2(left + width - 172, displayTop + 31), 156, choices.size() > 1)) {
+			const size_t next = (&selectedFont - choices.data() + 1) % choices.size();
+			const auto& choice = choices[next];
+			if (rust::citymap::set_display_font(choice.id)) {
+				fontId = choice.id;
+				font16 = loadFont(UIConfig::FontLarge, choice, choices.front(), true);
+				if (fonts) {
+					(*fonts)[1] = loadFont(UIConfig::FontMedium, choice, choices.front());
+					(*fonts)[2] = loadFont(UIConfig::FontSmall, choice, choices.front());
+				}
+				displayError.clear();
+			}
+			else {
+				displayError = U"フォント設定を保存できませんでした。";
+			}
+		}
+		titleFont(displayError).draw(x, displayTop + 67, Palette::Orange);
+
+		const int optionsY = displayTop + 88;
+		if (SimpleGUI::CheckBox(monthlyAutosave, U"月次オートセーブ", Vec2(x, optionsY))) {
+			autosaveError = fromRust(rust::citymap::set_monthly_autosave_enabled(monthlyAutosave));
+			if (!autosaveError.isEmpty()) monthlyAutosave = !monthlyAutosave;
+		}
+		if (bgm && SimpleGUI::CheckBox(bgmEnabled, U"BGM", Vec2(x + 240, optionsY))) {
+			bgm->setBGMEnabled(bgmEnabled);
+		}
+		if (!map) SimpleGUI::CheckBox(m_developer_mode, U"開発者設定", Vec2(x + 240, optionsY));
+		titleFont(autosaveError).draw(x, optionsY + 36, Palette::Orange);
+
+		if (OS == "Windows") changedCursorStyle = specific::isCursorEntered(beforeCursor);
 	}
 }
 
@@ -59,5 +199,4 @@ bool GeneralSetting::isDeveloperMode() {
 }
 
 void GeneralSetting::save() {
-	
 }

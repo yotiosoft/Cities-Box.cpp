@@ -205,6 +205,7 @@ target_link_options(Siv3DApp PRIVATE
     "--preload-file=${CITIES_BOX_WEB}/data@/data"
     "--preload-file=${CITIES_BOX_WEB}/addons@/addons"
     "--preload-file=${CITIES_BOX_WEB}/fonts@/fonts"
+    "--preload-file=${CITIES_BOX_WEB}/example/font/LogoTypeGothic@/fonts/LogoTypeGothic"
     "--preload-file=${CMAKE_CURRENT_BINARY_DIR}/bgm-list.txt@/bgm-list.txt"
 )
 

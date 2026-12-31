@@ -125,6 +125,8 @@ public:
 	SimulationSnapshot getSimulationSnapshot() {
 		return m_rust_core->simulation_snapshot();
 	}
+	rust::citymap::CitySettings citySettings() const;
+	String updateCitySettings(rust::citymap::CitySettings settings);
 	SimulationSnapshot setFinanceSettings(BudgetSettings budget, TaxSettings tax);
 	
 private:

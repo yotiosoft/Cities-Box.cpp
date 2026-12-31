@@ -81,6 +81,7 @@ Color CityMap::noiseColor(rust::citymap::NoiseBand band) {
 
 void CityMap::draw(CameraStruct camera, CursorStruct& cursor) {
 	const TimeStruct cityTime = getSimulationSnapshot().time;
+	const bool darkOnNight = citySettings().dark_on_night;
 	const auto [first, end] = m_get_draw_area(camera);
 	const Vec2 topLeft = unzoomedMapPoint(Vec2{0, 0}, camera.zoom);
 	const Vec2 bottomRight = unzoomedMapPoint(Vec2{Scene::Size()}, camera.zoom);
@@ -106,7 +107,7 @@ void CityMap::draw(CameraStruct camera, CursorStruct& cursor) {
 			if (drawPos.x >= topLeft.x - CHIP_SIZE && drawPos.y >= topLeft.y - CHIP_SIZE / 2
 				&& drawPos.x <= bottomRight.x && drawPos.y <= bottomRight.y + CHIP_SIZE * 2) {
 				auto& tile = m_tiles[y][x];
-				tile.draw(tintRate, drawPos, cityTime);
+				tile.draw(tintRate, drawPos, cityTime, darkOnNight);
 				Color overlay(0, 0, 0, 0);
 				switch (m_statistics_view) {
 				case StatisticsView::None: {

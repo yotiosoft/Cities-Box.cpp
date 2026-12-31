@@ -13,7 +13,8 @@ mod models;
 mod network;
 mod rates;
 use autosave::{
-    autosave_directory, autosave_files, monthly_autosave_enabled, set_monthly_autosave_enabled,
+    autosave_directory, autosave_files, display_font, monthly_autosave_enabled, set_display_font,
+    set_monthly_autosave_enabled,
 };
 mod save;
 mod state;
@@ -129,6 +130,21 @@ pub(crate) mod ffi {
         Maximum = 40,
     }
 
+    #[repr(u8)]
+    #[derive(Debug, PartialEq, Eq)]
+    enum Weather {
+        Sunny,
+        Rain,
+        Snow,
+    }
+
+    struct CitySettings {
+        city_name: String,
+        mayor_name: String,
+        change_weather: bool,
+        dark_on_night: bool,
+    }
+
     #[derive(Clone)]
     struct SimulationSnapshot {
         paused: bool,
@@ -137,6 +153,7 @@ pub(crate) mod ffi {
         population: i32,
         money: i32,
         temperature: i32,
+        weather: Weather,
         demand: RCOIFstruct,
         budget_police: i32,
         budget_fire: i32,
@@ -501,6 +518,8 @@ pub(crate) mod ffi {
         fn load_city_map(&mut self, path: String) -> LoadCityResult;
         fn commit_loaded_city_map(&mut self) -> bool;
         fn monthly_autosave_enabled() -> bool;
+        fn display_font() -> i32;
+        fn set_display_font(value: i32) -> bool;
         fn set_monthly_autosave_enabled(enabled: bool) -> String;
         fn autosave_directory() -> String;
         fn autosave_files() -> Vec<AutosaveEntry>;
@@ -556,6 +575,8 @@ pub(crate) mod ffi {
 
         // シミュレーション状態の取得と更新
         fn simulation_snapshot(&self) -> SimulationSnapshot;
+        fn city_settings(&self) -> CitySettings;
+        fn update_city_settings(&mut self, settings: CitySettings) -> String;
         fn consume_elapsed_time(&mut self, elapsed_ns: u64) -> i32;
         fn toggle_simulation_pause(&mut self);
         fn cycle_simulation_speed(&mut self);

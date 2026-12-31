@@ -29,6 +29,14 @@ namespace {
 	static_assert(CategoryID::Education == 28);
 }
 
+rust::citymap::CitySettings CityMap::citySettings() const {
+	return m_rust_core->city_settings();
+}
+
+String CityMap::updateCitySettings(rust::citymap::CitySettings settings) {
+	return Unicode::FromUTF8(std::string(m_rust_core->update_city_settings(std::move(settings))));
+}
+
 SimulationSnapshot CityMap::setFinanceSettings(BudgetSettings budget, TaxSettings tax) {
 	return m_rust_core->set_finance_settings(budget, tax);
 }

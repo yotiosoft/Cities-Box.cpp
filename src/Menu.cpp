@@ -641,7 +641,7 @@ Rect Menu::informationPanel() const {
 		m_position.y - height, width, height);
 }
 
-void Menu::drawCityInformation() {
+void Menu::drawCityInformation(bool interactive) {
 	if (!m_show_information_menu) return;
 
 	const uint64_t revision = m_map->monthlyHistoryRevision();
@@ -672,10 +672,12 @@ void Menu::drawCityInformation() {
 		{U"工業労働者", U"人", [](const auto& s) -> int64_t { return s.industrial_workers; }},
 		{U"農業労働者", U"人", [](const auto& s) -> int64_t { return s.farm_workers; }},
 	};
-	const Rect panel = informationPanel();
+	const Font& font = *m_font12;
+	const int nameRowHeight = Max(18, font.height() + 1);
+	const Rect fullPanel = informationPanel();
+	const Rect panel = interactive ? fullPanel : Rect{fullPanel.x, 44, fullPanel.w, 34 + nameRowHeight};
 	const Color muted(175, 196, 207);
 	const Color accent(109, 229, 222);
-	const Font& font = *m_font12;
 	const int left = panel.x + 12;
 	const int top = panel.y;
 	const int columnWidth = (panel.w - 24) / 2;
@@ -684,14 +686,15 @@ void Menu::drawCityInformation() {
 	(*m_font16)(U"都市の情報").draw(left, top + 7);
 	const auto drawName = [&](StringView label, const rust::String& name, int x) {
 		const String text = Unicode::FromUTF8(std::string(name.data(), name.size()));
-		font(String(label) + U"  " + text).draw(RectF(x, top + 30, columnWidth - 6, 18));
+		font(String(label) + U"  " + text).draw(RectF(x, top + 30, columnWidth - 6, nameRowHeight));
 	};
 	drawName(U"都市名", m_city_information.city_name, left);
 	drawName(U"市長名", m_city_information.mayor_name, left + columnWidth);
+	if (!interactive) return;
 
 	const auto drawStat = [&](StringView label, int64_t value, StringView unit, int column, int row) {
 		const int x = left + column * columnWidth;
-		const int y = top + 52 + row * 17;
+		const int y = top + 34 + nameRowHeight + row * 17;
 		font(label).draw(x, y, muted);
 		const auto number = font(Format(value) + String(unit));
 		number.draw(x + columnWidth - 8 - number.region().w, y);

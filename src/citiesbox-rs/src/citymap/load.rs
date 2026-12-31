@@ -810,6 +810,7 @@ impl RustCityMap {
         self.autosave.reset_city();
         self.mayor_name = data.mayor_name;
         self.simulation.time_control = Default::default();
+        self.simulation.weather = Default::default();
         self.simulation.population = data.total_population;
         self.change_weather = data.change_weather;
         self.simulation.temperature = data.temperature;

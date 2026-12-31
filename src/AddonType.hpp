@@ -22,13 +22,13 @@ public:
 	
 	// 描画
 	void draw(TimeStruct time, DirectionID::Type direction_id,
-			  PositionStruct position, RelativeCoordinateStruct coordinate, Color add_color);
+			  PositionStruct position, RelativeCoordinateStruct coordinate, Color add_color, bool darkOnNight);
 	
 	// 最終的に表示する座標を取得
 	PositionStruct getPosition(DirectionID::Type directionID, PositionStruct position, Size useTiles, RelativeCoordinateStruct tilesCount);
 	
 	// 暫定
-	Texture getTexture(TimeStruct time);
+	Texture getTexture(TimeStruct time, bool darkOnNight);
 	
 	// レイヤのセット
 	void setLayers(Array<AddonLayer> arg_layers);
@@ -62,7 +62,7 @@ private:
 	bool m_is_there(DirectionID::Type direction_id);
 	
 	// レイヤの重ね合わせ
-	void m_over_write(Image& to, Image& from, AddonLayer layer, LayerType::Type making_type);
+	Image m_compose_layers(LayerType::Type layerType, bool darkOnNight);
 	
 	// 指定したLayerTypeが夕方に該当するか？
 	bool m_is_evening(LayerType::Type layer_type);
@@ -97,7 +97,8 @@ private:
 	Texture m_texture;
 	
 	// 更新前の日時のLayerType
-	LayerType::Type m_before_layer_type;
+	LayerType::Type m_before_layer_type = LayerType::Ground;
+	bool m_before_dark_on_night = true;
 };
 
 #endif /* AddonType_hpp */

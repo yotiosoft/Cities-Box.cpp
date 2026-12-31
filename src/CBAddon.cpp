@@ -361,11 +361,11 @@ CoordinateStruct CBAddon::getUseTiles(TypeID::Type typeID, DirectionID::Type dir
 	return CoordinateStruct{m_types[typeID].getDirectionStruct(directionID).requiredTiles.x, m_types[typeID].getDirectionStruct(directionID).requiredTiles.y};
 }
 
-void CBAddon::draw(TypeID::Type typeID, DirectionID::Type directionID, PositionStruct position, RelativeCoordinateStruct tilesCount, Color addColor, TimeStruct time) {
+void CBAddon::draw(TypeID::Type typeID, DirectionID::Type directionID, PositionStruct position, RelativeCoordinateStruct tilesCount, Color addColor, TimeStruct time, bool darkOnNight) {
 	if (!isCorrectCondition(typeID, directionID)) {
 		return;
 	}
-	m_types[typeID].draw(time, directionID, position, tilesCount, addColor);
+	m_types[typeID].draw(time, directionID, position, tilesCount, addColor, darkOnNight);
 }
 /*
 void CBAddon::m_load_layer_before141(int layer_num, JSONValue type, AddonType& arg_addon_type, Array<AddonLayer>& arg_layers) {

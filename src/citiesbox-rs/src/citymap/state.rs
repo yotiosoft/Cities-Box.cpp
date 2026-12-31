@@ -3,12 +3,53 @@ use super::*;
 impl RustCityMap {
     pub(super) fn set_new_city_metadata(&mut self, city_name: String, addon_set_name: String) {
         self.simulation.time_control = Default::default();
+        self.simulation.weather = Default::default();
         self.tiles.clear();
         self.simulation.replace_monthly_history(Vec::new());
         self.city_id = super::autosave::new_city_id();
         self.autosave.reset_city();
         self.city_name = city_name;
         self.addon_set_name = addon_set_name;
+    }
+
+    pub(super) fn city_settings(&self) -> ffi::CitySettings {
+        ffi::CitySettings {
+            city_name: self.city_name.clone(),
+            mayor_name: self.mayor_name.clone(),
+            change_weather: self.change_weather,
+            dark_on_night: self.dark_on_night,
+        }
+    }
+
+    pub(super) fn update_city_settings(&mut self, settings: ffi::CitySettings) -> String {
+        let city_name = settings.city_name.trim();
+        let mayor_name = settings.mayor_name.trim();
+        for (input, current, label) in [
+            (&settings.city_name, &self.city_name, "都市名"),
+            (&settings.mayor_name, &self.mayor_name, "市長名"),
+        ] {
+            let name = input.trim();
+            if input != current
+                && (name.is_empty()
+                    || name.chars().count() > 64
+                    || input.chars().any(char::is_control))
+            {
+                return format!("{label}は制御文字を含まない1～64文字で入力してください。");
+            }
+        }
+
+        if settings.city_name != self.city_name {
+            self.city_name = city_name.into();
+        }
+        if settings.mayor_name != self.mayor_name {
+            self.mayor_name = mayor_name.into();
+        }
+        if self.change_weather != settings.change_weather {
+            self.simulation.weather = Default::default();
+        }
+        self.change_weather = settings.change_weather;
+        self.dark_on_night = settings.dark_on_night;
+        String::new()
     }
 
     pub(super) fn bulk_set_tiles(&mut self, data: &[ffi::RawTileData], width: i32, height: i32) {

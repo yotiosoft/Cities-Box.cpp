@@ -9,9 +9,51 @@
 
 #include "CitiesBox.hpp"
 #include <chrono>
+#include <random>
 
 namespace {
 	using SimulationSpeed = rust::citymap::SimulationSpeed;
+	class Precipitation {
+	public:
+		void draw(rust::citymap::Weather weather, bool paused, double elapsed) {
+			using rust::citymap::Weather;
+			if (weather == Weather::Sunny) return;
+			const bool snow = weather == Weather::Snow;
+			if (!paused) m_time += elapsed;
+			const double width = Scene::Width();
+			const double height = Scene::Height() - UIConfig::MenuBarHeight;
+			if (width <= 0 || height <= 0) return;
+			const size_t count = snow ? snowParticleCount : rainParticleCount;
+			for (size_t i = 0; i < count; ++i) {
+				const auto& particle = m_particles[i];
+				const double speed = (snow ? 52.0 : 255.0) * particle.speed;
+				const double y = std::fmod(particle.y * (height + 24.0) + m_time * speed, height + 24.0) - 24.0;
+				const double x = particle.x * width + (snow ? std::sin(m_time * 2.0 + i) * 10.0 : 0.0);
+				if (snow) {
+					Circle(x, y, particle.speed * 1.6).draw(Color(250, 250, 255, 220));
+				}
+				else if (y > -20.0) {
+					Line(x, Max(0.0, y), x, Min(height, y + 20)).draw(1.5, Color(203, 226, 255, 196));
+				}
+			}
+		}
+
+		Precipitation() {
+			std::minstd_rand engine(std::random_device{}());
+			std::uniform_real_distribution<double> unit(0.0, 1.0);
+			for (auto& particle : m_particles) {
+				particle = {unit(engine), unit(engine), 0.7 + unit(engine) * 0.6};
+			}
+		}
+
+	private:
+		static constexpr size_t rainParticleCount = 70;
+		static constexpr size_t snowParticleCount = 50;
+		struct Particle { double x, y, speed; };
+		std::array<Particle, rainParticleCount> m_particles;
+		double m_time = 0.0;
+	};
+
 	constexpr int speedButtonWidth = 86;
 	constexpr int pauseButtonWidth = 44;
 	constexpr int timeControlsWidth = speedButtonWidth + pauseButtonWidth;
@@ -56,9 +98,8 @@ void CitiesBox() {
 	bgm.searchSoundFiles("./sound/BGM");
 	
 	// フォントの宣言
-	Font font16(UIConfig::FontLarge, U"{}/NotoSansCJKjp/NotoSansCJKjp-Bold.otf"_fmt(specific::getFontsDir()));
-	Font font12(UIConfig::FontMedium, U"{}/NotoSansCJKjp/NotoSansCJKjp-Regular.otf"_fmt(specific::getFontsDir()));
-	Font font8(UIConfig::FontSmall, U"{}/NotoSansCJKjp/NotoSansCJKjp-Regular.otf"_fmt(specific::getFontsDir()));
+	auto fonts = GeneralSetting::displayFonts();
+	auto& [font16, font12, font8] = fonts;
 	
 	// タイトルメニュー画面
 	String mapFilePath;
@@ -71,6 +112,7 @@ void CitiesBox() {
 		return;				// タイトル画面でウィンドウを閉じたらプログラム終了
 	}
 	GeneralSetting general_setting = title_menu_ret.second;
+	fonts = GeneralSetting::displayFonts();
 	Size before_window_size = Scene::Size();
 	
 	// マップとアドオンの読み込み
@@ -141,6 +183,15 @@ void CitiesBox() {
 	// Details Barの設定
 	DetailsBar detailsBar(PositionStruct{Scene::Size().x-UIConfig::DetailsBarWidth, 10}, &font16);
 	
+	Precipitation precipitation;
+	const auto drawDetails = [&](const SimulationSnapshot& snapshot) {
+		detailsBar.printWeather(snapshot.weather);
+		detailsBar.printTemperature(snapshot.temperature);
+		detailsBar.printPopulation(snapshot.population);
+		detailsBar.printMoney(snapshot.money);
+		detailsBar.printTime(snapshot.time);
+	};
+
 	// BGMの再生（ランダム）
 	bgm.playBGM();
 	
@@ -250,6 +301,8 @@ void CitiesBox() {
 		
 		// このフレームまでの経過時間を、速度や一時停止の操作より先に反映する。
 		simulation = map.updateWorld(elapsedNs, updateMap);
+		precipitation.draw(simulation.weather, simulation.paused,
+			Min(0.05, static_cast<double>(elapsedNs) / 1'000'000'000));
 		if (const String status = map.takeAutosaveStatus(); !status.isEmpty()) {
 			autosaveStatus = status;
 			autosaveStatusUntil = Scene::Time() + 10.0;
@@ -281,11 +334,7 @@ void CitiesBox() {
 		menu.update(simulation, camera.zoom);
 		
 		// Details Barの表示
-		detailsBar.printWeather();
-		detailsBar.printTemperature(simulation.temperature);
-		detailsBar.printPopulation(simulation.population);
-		detailsBar.printMoney(simulation.money);
-		detailsBar.printTime(time);
+		drawDetails(simulation);
 		
 		// メニュー及びアドオン選択メニューの表示
 		// アドオンが選択されたら、選択されたアドオンのポインタを返す
@@ -301,7 +350,28 @@ void CitiesBox() {
 		if (menu.settingsRequested()) {
 			firstBuildTap.reset();
 			buildGesture = false;
-			general_setting.screen(font16);
+			paintingZone = false;
+			editingBuildingName = false;
+			Optional<bool> drawnNightPreview;
+			general_setting.cityScreen(fonts, map, bgm, [&](bool applied, bool previewDarkOnNight) {
+				if (applied) menu.refreshCityInformation();
+				if (drawnNightPreview != previewDarkOnNight || bufferTexture.size() != Scene::Size()) {
+					if (bufferTexture.size() != Scene::Size()) {
+						bufferTexture = RenderTexture(Scene::Size(), Color(30, 30, 30));
+						detailsBar.setPos(PositionStruct{Scene::Width() - UIConfig::DetailsBarWidth, 10});
+					}
+					bufferTexture.clear(Color(30, 30, 30));
+					const ScopedRenderTarget2D target(bufferTexture);
+					map.draw(camera, cursor, previewDarkOnNight);
+					drawnNightPreview = previewDarkOnNight;
+				}
+				bufferTexture.draw(0, 0);
+				simulation = map.getSimulationSnapshot();
+				precipitation.draw(simulation.weather, true, 0.0);
+				drawDetails(simulation);
+				menu.drawCityInformation(false);
+				bgm.playingBGM();
+			});
 			map.useMonthlyAutosave(rust::citymap::monthly_autosave_enabled());
 			lastFrame = nowInNanoseconds();
 			updateMap = true;

@@ -1,5 +1,9 @@
 use super::*;
 
+fn default_enabled() -> bool {
+    true
+}
+
 // セーブデータ用の構造体（serde用）
 #[derive(Serialize, Deserialize, Debug)]
 pub struct SaveDataJson {
@@ -17,11 +21,11 @@ pub struct SaveDataJson {
     pub mayor_name: String,
     #[serde(rename = "Total_Population")]
     pub total_population: i32,
-    #[serde(rename = "Change_Weather")]
+    #[serde(rename = "Change_Weather", default = "default_enabled")]
     pub change_weather: bool,
     #[serde(rename = "Temperature")]
     pub temperature: i32,
-    #[serde(rename = "Dark_on_Night")]
+    #[serde(rename = "Dark_on_Night", default = "default_enabled")]
     pub dark_on_night: bool,
     #[serde(rename = "Map_size")]
     pub map_size: MapSizeJson,

@@ -65,7 +65,7 @@ public:
 	void loadingScreen();
 	
 	// マップの描画
-	void draw(CameraStruct camera, CursorStruct& cursor);
+	void draw(CameraStruct camera, CursorStruct& cursor, Optional<bool> nightPreview = none);
 	
 	// Addon構造体の取得
 	Array<CBAddon> getAddon(CoordinateStruct coordinate);
@@ -125,6 +125,8 @@ public:
 	SimulationSnapshot getSimulationSnapshot() {
 		return m_rust_core->simulation_snapshot();
 	}
+	rust::citymap::CitySettings citySettings() const;
+	String updateCitySettings(rust::citymap::CitySettings settings);
 	SimulationSnapshot setFinanceSettings(BudgetSettings budget, TaxSettings tax);
 	
 private:

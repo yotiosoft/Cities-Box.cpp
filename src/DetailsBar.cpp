@@ -20,15 +20,20 @@ DetailsBar::DetailsBar(PositionStruct argPosition, Font* argFont) {
 	m_temperature_high_icon_texture = Texture{Icon(IconFont::TemperatureHigh), iconSize};
 	
 	m_weather_sunny_icon = Texture{Icon(IconFont::Sunny), iconSize};
+	m_weather_rain_icon = Texture{Icon(0xf0e9), iconSize}; // Umbrella
+	m_weather_snow_icon = Texture{Icon(0xf2dc), iconSize}; // Snowflake
 }
 
 void DetailsBar::setPos(PositionStruct argPosition) {
 	m_position = argPosition;
 }
 
-void DetailsBar::printWeather() {
-	m_weather_sunny_icon.draw(m_position.x+1, m_position.y+2+1, ColorF(0.0, 0.5));
-	m_weather_sunny_icon.draw(m_position.x, m_position.y+2, Color(240));
+void DetailsBar::printWeather(rust::citymap::Weather weather) {
+	using rust::citymap::Weather;
+	const auto& icon = weather == Weather::Rain ? m_weather_rain_icon
+		: weather == Weather::Snow ? m_weather_snow_icon : m_weather_sunny_icon;
+	icon.draw(m_position.x + 1, m_position.y + 3, ColorF(0.0, 0.5));
+	icon.draw(m_position.x, m_position.y + 2, Color(240));
 	
 	m_weather_region = m_position.x + UIConfig::DetailsIconSize;
 }

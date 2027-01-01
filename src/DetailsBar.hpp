@@ -17,7 +17,7 @@ public:
 
 	void setPos(PositionStruct argPosition);
 	
-	void printWeather();
+	void printWeather(rust::citymap::Weather weather);
 	void printTemperature(int temperature);
 	void printPopulation(int totalPopulation);
 	void printMoney(int money);
@@ -35,6 +35,8 @@ private:
 	Texture time_icon_texture;
 	
 	Texture m_weather_sunny_icon;
+	Texture m_weather_rain_icon;
+	Texture m_weather_snow_icon;
 	
 	int m_weather_region;
 	int m_temperature_region;

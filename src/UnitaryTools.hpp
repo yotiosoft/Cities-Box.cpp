@@ -70,7 +70,8 @@ namespace UnitaryTools {
 	RateID::Type rateNameToRateID(String rate_name);
 	String rateIDToRateName(RateID::Type rate_id);
 
-	void blendColorAndImage(Image& imageTemp, Color blendColor);
+	Color nightShading(LayerType::Type layerType);
+	Color applyNightShading(Color color, Color shade);
 
 	void setAlphaColor(Image& imageTemp, Color transparentRGB);
 

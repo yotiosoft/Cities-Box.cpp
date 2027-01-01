@@ -78,6 +78,17 @@ EM_JS(int, citiesBoxAutosavePreference, (int value), {
 	}
 });
 
+EM_JS(int, citiesBoxFontPreference, (int value), {
+	try {
+		const key = "CitiesBox.displayFont";
+		if (value < 0) return Number(localStorage.getItem(key)) || 0;
+		localStorage.setItem(key, String(value));
+		return value;
+	} catch (error) {
+		return -1;
+	}
+});
+
 EM_JS(int, queueAutosaveWrite, (const char* name, size_t nameLen, const uint8_t* data, size_t len,
 	const char* gameTime, size_t gameTimeLen), {
 	try {
@@ -86,11 +97,17 @@ EM_JS(int, queueAutosaveWrite, (const char* name, size_t nameLen, const uint8_t*
 		const game_time = new TextDecoder().decode(HEAPU8.subarray(gameTime, gameTime + gameTimeLen));
 		const storage = Module.citiesBoxAutosaveStorage;
 		return storage.run(() => storage.transaction("readwrite", store => {
-			const previous = store.get(key);
-			previous.onsuccess = () => {
-				if (previous.result !== undefined) store.put(previous.result, key + ".bak");
-				store.put(bytes, key);
-				store.put({ game_time, modified_unix_seconds: Math.floor(Date.now() / 1000) }, key + ".meta");
+			const keys = store.getAllKeys();
+			keys.onsuccess = () => {
+				const suffix = key.slice(key.lastIndexOf("--"));
+				const slot = keys.result.includes(key) ? key : keys.result.find(name =>
+					typeof name === "string" && name.startsWith("都市_") && name.endsWith(suffix)) ?? key;
+				const previous = store.get(slot);
+				previous.onsuccess = () => {
+					if (previous.result !== undefined) store.put(previous.result, slot + ".bak");
+					store.put(bytes, slot);
+					store.put({ game_time, modified_unix_seconds: Math.floor(Date.now() / 1000) }, slot + ".meta");
+				};
 			};
 		}));
 	} catch (error) {

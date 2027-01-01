@@ -58,7 +58,8 @@ public:
 	bool rateMenu();
 	bool budgetMenu(SimulationSnapshot& simulation);
 	bool bgmMenu();
-	void drawCityInformation();
+	void drawCityInformation(bool interactive = true);
+	void refreshCityInformation() { m_information_refresh_time = 0.0; }
 	bool isPointerOverPopup() const;
 	int mapAreaBottom() const;
 	Optional<rust::citymap::ZoneKind> selectedZone() const;

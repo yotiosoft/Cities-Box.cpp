@@ -8,6 +8,7 @@ mod statistics;
 mod temperature;
 mod time;
 mod time_control;
+mod weather;
 
 #[cfg(test)]
 mod test_support;
@@ -100,6 +101,9 @@ impl RustCityMap {
             &simulation_objects,
             &mut random,
         );
+        if self.change_weather {
+            self.simulation.weather.advance(minutes_delta);
+        }
         let zone_buildings =
             self.grow_zones(zoning_rounds, zoning, |upper| random.random_below(upper));
         let month = (self.simulation.time.year, self.simulation.time.month);

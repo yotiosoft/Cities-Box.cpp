@@ -71,7 +71,7 @@ public:
     bool isCommonObject();
 	
 	// 描画
-	void draw(RelativeCoordinateStruct arg_draw_coordinate, PositionStruct arg_draw_position, TimeStruct arg_time, Color arg_add_color);
+	void draw(RelativeCoordinateStruct arg_draw_coordinate, PositionStruct arg_draw_position, TimeStruct arg_time, Color arg_add_color, bool darkOnNight);
 	
 	// 削除
 	void setDeleted();

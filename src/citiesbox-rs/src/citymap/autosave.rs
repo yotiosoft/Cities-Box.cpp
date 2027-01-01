@@ -89,8 +89,8 @@ pub(super) fn autosave_files() -> Vec<super::ffi::AutosaveEntry> {
     list_autosaves(&autosave_folder())
 }
 
-fn list_autosaves(folder: &std::path::Path) -> Vec<super::ffi::AutosaveEntry> {
-    let mut files: Vec<_> = fs::read_dir(folder)
+fn autosave_slots(folder: &std::path::Path) -> impl Iterator<Item = (fs::DirEntry, String)> {
+    fs::read_dir(folder)
         .into_iter()
         .flatten()
         .filter_map(Result::ok)
@@ -101,11 +101,13 @@ fn list_autosaves(folder: &std::path::Path) -> Vec<super::ffi::AutosaveEntry> {
                 .strip_prefix("都市_")?
                 .strip_suffix(".cbj")?
                 .rsplit_once("--")?;
-            if !valid_city_id(id) {
-                return None;
-            }
-            Some(autosave_entry(entry, filename))
+            valid_city_id(id).then_some((entry, filename))
         })
+}
+
+fn list_autosaves(folder: &std::path::Path) -> Vec<super::ffi::AutosaveEntry> {
+    let mut files: Vec<_> = autosave_slots(folder)
+        .map(|(entry, filename)| autosave_entry(entry, filename))
         .collect();
     files.sort_by(|a, b| a.filename.cmp(&b.filename));
     files
@@ -178,6 +180,7 @@ fn format_game_time(year: i32, month: i32, date: i32, hour: i32, minutes: i32) -
 #[cfg(target_os = "emscripten")]
 unsafe extern "C" {
     fn citiesBoxAutosavePreference(value: i32) -> i32;
+    fn citiesBoxFontPreference(value: i32) -> i32;
     fn citiesBoxAutosaveWrite(
         name: *const u8,
         name_len: usize,
@@ -205,6 +208,33 @@ pub(super) fn set_monthly_autosave_enabled(enabled: bool) -> String {
         String::new()
     } else {
         "月次オートセーブの設定を保存できませんでした。".into()
+    }
+}
+
+pub(super) fn display_font() -> i32 {
+    #[cfg(target_os = "emscripten")]
+    return unsafe { citiesBoxFontPreference(-1) }.max(0);
+    #[cfg(not(target_os = "emscripten"))]
+    fs::read_to_string(storage_root().join("display-font"))
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0)
+}
+
+pub(super) fn set_display_font(value: i32) -> bool {
+    if value < 0 {
+        return false;
+    }
+    #[cfg(target_os = "emscripten")]
+    return unsafe { citiesBoxFontPreference(value) } == value;
+    #[cfg(not(target_os = "emscripten"))]
+    {
+        let root = storage_root();
+        fs::create_dir_all(&root)
+            .and_then(|()| {
+                atomic_write_with_backup(&root.join("display-font"), value.to_string().as_bytes())
+            })
+            .is_ok()
     }
 }
 
@@ -274,6 +304,20 @@ impl RustCityMap {
     #[cfg(not(target_os = "emscripten"))]
     fn finish_autosave_in(&mut self, directory: &std::path::Path, sync_error: String) {
         if let Some((month, name, bytes)) = self.take_autosave_data(sync_error) {
+            // Keep the original slot when the display name changes.
+            let suffix = format!("--{}.cbj", self.city_id);
+            let name = if directory.join(&name).is_file() {
+                name
+            } else {
+                autosave_slots(directory)
+                    .filter(|(_, filename)| filename.ends_with(&suffix))
+                    .map(|(entry, filename)| {
+                        let modified = entry.metadata().and_then(|meta| meta.modified()).ok();
+                        (modified, filename)
+                    })
+                    .max()
+                    .map_or(name, |(_, filename)| filename)
+            };
             self.autosave
                 .report(month, write_autosave(directory, &name, &bytes));
         }
@@ -410,6 +454,128 @@ mod tests {
         assert!(result.success, "{}", result.error_message);
         assert!(city.commit_loaded_city_map());
         city
+    }
+
+    #[test]
+    fn paused_and_disabled_weather_does_not_advance() {
+        let mut city = test_city();
+        city.simulation.temperature = 3;
+        city.simulation.weather.advance_with_roll(180, |_| 0);
+        assert_eq!(city.simulation_snapshot().weather, ffi::Weather::Rain);
+
+        city.toggle_simulation_pause();
+        let paused = advance(&mut city, 360);
+        assert_eq!(paused.consumed_minutes, 0);
+        assert_eq!(paused.snapshot.temperature, 3);
+        assert_eq!(paused.snapshot.weather, ffi::Weather::Rain);
+
+        let mut settings = city.city_settings();
+        settings.change_weather = false;
+        assert!(city.update_city_settings(settings).is_empty());
+        assert_eq!(city.simulation_snapshot().weather, ffi::Weather::Sunny);
+        city.toggle_simulation_pause();
+        assert_eq!(
+            advance(&mut city, 360).snapshot.weather,
+            ffi::Weather::Sunny
+        );
+    }
+
+    #[test]
+    fn city_settings_validate_as_one_update_and_round_trip_without_changing_save_identity() {
+        let storage = TestStorage::new();
+        let directory = storage.autosaves();
+        fs::create_dir_all(&directory).unwrap();
+        let manual = directory.join("manual.cbj");
+        let mut city = test_city();
+        city.use_monthly_autosave(true);
+        let id = city.city_id.clone();
+        advance(&mut city, 1);
+        let autosave = directory.join(city.autosave_filename());
+        city.finish_autosave_in(&directory, String::new());
+        assert!(autosave.is_file());
+
+        let mut settings = city.city_settings();
+        settings.city_name = "新しい都市".into();
+        settings.mayor_name = "  ".into();
+        settings.change_weather = false;
+        settings.dark_on_night = false;
+        assert!(!city.update_city_settings(settings).is_empty());
+        let settings = city.city_settings();
+        assert_eq!(settings.city_name, "同名の都市");
+        assert_eq!(settings.mayor_name, "Mayor");
+        assert!(settings.change_weather && settings.dark_on_night);
+
+        let settings = ffi::CitySettings {
+            city_name: " 新しい都市 ".into(),
+            mayor_name: "山田".into(),
+            change_weather: true,
+            dark_on_night: false,
+        };
+        assert!(city.update_city_settings(settings).is_empty());
+        city.simulation.temperature = 2;
+        city.simulation.weather.advance_with_roll(180, |_| 0);
+        assert_eq!(city.simulation_snapshot().weather, ffi::Weather::Snow);
+        assert!(city.save_to_file(manual.to_string_lossy().into_owned()));
+
+        let mut city = reload(&manual);
+        let settings = city.city_settings();
+        assert_eq!(settings.city_name, "新しい都市");
+        assert_eq!(settings.mayor_name, "山田");
+        assert!(settings.change_weather);
+        assert!(!settings.dark_on_night);
+        assert_eq!(city.simulation_snapshot().temperature, 2);
+        assert_eq!(city.simulation_snapshot().weather, ffi::Weather::Sunny);
+        assert_eq!(city.city_id, id);
+
+        let mut settings = settings;
+        settings.change_weather = false;
+        assert!(city.update_city_settings(settings).is_empty());
+        advance(&mut city, 31 * 24 * 60);
+        city.finish_autosave_in(&directory, String::new());
+        assert_eq!(list_autosaves(&directory).len(), 1);
+        let city = reload(&autosave);
+        assert_eq!(city.city_settings().city_name, "新しい都市");
+        assert!(!city.city_settings().change_weather);
+        assert_eq!(city.simulation.time.month, 2);
+        assert_eq!(city.city_id, id);
+    }
+
+    #[test]
+    fn new_city_enables_weather_and_night_shading() {
+        let mut city = new_city_map();
+        let mut settings = city.city_settings();
+        settings.change_weather = false;
+        settings.dark_on_night = false;
+        assert!(city.update_city_settings(settings).is_empty());
+
+        city.set_new_city_metadata("新しい都市".into(), "Normal".into());
+        let settings = city.city_settings();
+        assert!(settings.change_weather && settings.dark_on_night);
+    }
+
+    #[test]
+    fn legacy_map_defaults_to_weather_and_night_shading_enabled() {
+        let storage = TestStorage::new();
+        let directory = storage.autosaves();
+        fs::create_dir_all(&directory).unwrap();
+        let path = directory.join("legacy.cbj");
+        let mut value: serde_json::Value =
+            serde_json::from_str(&test_city().generate_save_json()).unwrap();
+        let object = value.as_object_mut().unwrap();
+        object.remove("Change_Weather");
+        object.remove("Dark_on_Night");
+        let json = serde_json::to_vec(&value).unwrap();
+        fs::write(
+            &path,
+            super::super::load::xor_bytes(&json, b"citiesboxmapdatafilexor"),
+        )
+        .unwrap();
+        let city = reload(&path);
+        let settings = city.city_settings();
+        assert!(settings.change_weather && settings.dark_on_night);
+        assert_eq!(settings.city_name, "同名の都市");
+        assert_eq!(settings.mayor_name, "Mayor");
+        assert_eq!(city.simulation_snapshot().weather, ffi::Weather::Sunny);
     }
 
     #[test]

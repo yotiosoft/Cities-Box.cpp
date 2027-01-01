@@ -173,7 +173,7 @@ bool Object::isCommonObject() {
 }
 
 // 描画
-void Object::draw(RelativeCoordinateStruct arg_draw_coordinate, PositionStruct arg_draw_position, TimeStruct arg_time, Color arg_add_color) {
+void Object::draw(RelativeCoordinateStruct arg_draw_coordinate, PositionStruct arg_draw_position, TimeStruct arg_time, Color arg_add_color, bool darkOnNight) {
     if (!m_visible) {
         return;         // 描画なしの場合は何もせずreturn
     }
@@ -183,7 +183,7 @@ void Object::draw(RelativeCoordinateStruct arg_draw_coordinate, PositionStruct a
     if (m_deleted || m_addon_p == nullptr)
         return;         // このオブジェクトが無効化済みならreturn
     
-	m_addon_p->draw(m_type_id, m_direction_id, arg_draw_position, arg_draw_coordinate, arg_add_color, arg_time);
+	m_addon_p->draw(m_type_id, m_direction_id, arg_draw_position, arg_draw_coordinate, arg_add_color, arg_time, darkOnNight);
 }
 
 // 削除

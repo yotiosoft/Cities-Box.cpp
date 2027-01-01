@@ -10,6 +10,7 @@ pub(crate) struct SimulationState {
     pub(super) monthly_history_revision: u64,
     pub(crate) money: i32,
     pub(crate) temperature: i32,
+    pub(crate) weather: super::weather::WeatherCycle,
     pub(crate) demand: ffi::RCOIFstruct,
     pub(crate) budget_police: i32,
     pub(crate) budget_fire: i32,
@@ -38,6 +39,7 @@ impl SimulationState {
             monthly_history_revision: 0,
             money: 100_000,
             temperature: 20,
+            weather: Default::default(),
             demand: ffi::RCOIFstruct {
                 residential: 0.0,
                 commercial: 0.0,
@@ -65,6 +67,7 @@ impl SimulationState {
             population: self.population,
             money: self.money,
             temperature: self.temperature,
+            weather: self.weather.condition(self.temperature),
             demand: self.demand.clone(),
             budget_police: self.budget_police,
             budget_fire: self.budget_fire,

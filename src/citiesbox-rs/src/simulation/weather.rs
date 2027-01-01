@@ -4,7 +4,7 @@ use rand::{Rng, SeedableRng, rngs::StdRng};
 const CHECK_INTERVAL_MINUTES: i32 = 3 * 60;
 
 #[derive(Default)]
-pub(crate) struct WeatherCycle {
+pub(super) struct WeatherCycle {
     elapsed_minutes: i32,
     precipitating: bool,
     rng: Option<StdRng>,
@@ -33,7 +33,7 @@ impl WeatherCycle {
     }
 
     #[cfg(test)]
-    pub(crate) fn advance_with_roll(&mut self, minutes: i32, roll: impl FnMut(u32) -> u32) {
+    pub(super) fn advance_with_roll(&mut self, minutes: i32, roll: impl FnMut(u32) -> u32) {
         Self::advance_cycle(
             &mut self.elapsed_minutes,
             &mut self.precipitating,
@@ -61,7 +61,8 @@ impl WeatherCycle {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::WeatherCycle;
+    use crate::citymap::ffi::Weather;
 
     #[test]
     fn checks_every_three_hours_and_uses_current_temperature_during_precipitation() {

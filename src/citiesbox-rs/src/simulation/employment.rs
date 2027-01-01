@@ -1,4 +1,4 @@
-use super::{SimulationState, random::SimulationRandomSource};
+use super::{SimulationState, random::SimulationRandomSource, state::scale_by_tax};
 use crate::citymap::ffi;
 use std::collections::{HashMap, HashSet};
 
@@ -36,7 +36,7 @@ impl Facilities {
                 if tile.kind == PUBLIC {
                     tile.maximum_capacity.max(0)
                 } else {
-                    super::state::scale_by_tax(tile.maximum_capacity, tax_for_kind(tile.kind))
+                    scale_by_tax(tile.maximum_capacity, tax_for_kind(tile.kind))
                 },
             )
         }))
@@ -276,7 +276,11 @@ fn school_kind_for_age(age: i32) -> Option<i32> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{
+        COMMERCIAL, ELEMENTARY_SCHOOL, Facilities, FacilityKey, HIGH_SCHOOL, JUNIOR_HIGH_SCHOOL,
+        OFFICE, PUBLIC, UNIVERSITY,
+    };
+    use crate::citymap::ffi;
     use crate::simulation::test_support::{FixedRandom, residential_tile, state_at};
 
     fn workplace(kind: i32, serial_number: i32, capacity: i32) -> ffi::WorkPlaceTileState {

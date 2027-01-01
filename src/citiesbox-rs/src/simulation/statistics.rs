@@ -1,8 +1,12 @@
 use super::{SimulationState, demand::average_happiness, finance::count_workers};
-use crate::citymap::{RustCityMap, ffi};
+use crate::citymap::ffi;
 
 impl SimulationState {
-    fn city_statistics(
+    pub(crate) fn monthly_history(&self) -> &[ffi::MonthlyCityRecord] {
+        &self.monthly_history
+    }
+
+    pub(super) fn city_statistics(
         &self,
         residential_tiles: &[ffi::ResidentialTileState],
         work_place_tiles: &[ffi::WorkPlaceTileState],
@@ -62,7 +66,7 @@ impl SimulationState {
         self.monthly_history_revision += 1;
     }
 
-    pub(crate) fn replace_monthly_history(&mut self, mut history: Vec<ffi::MonthlyCityRecord>) {
+    pub(super) fn replace_monthly_history(&mut self, mut history: Vec<ffi::MonthlyCityRecord>) {
         history.sort_by_key(|record| (record.year, record.month));
         history.dedup_by_key(|record| (record.year, record.month));
         self.monthly_history = history;
@@ -70,37 +74,11 @@ impl SimulationState {
     }
 }
 
-impl RustCityMap {
-    pub(crate) fn city_information(
-        &self,
-        residential_tiles: &[ffi::ResidentialTileState],
-        work_place_tiles: &[ffi::WorkPlaceTileState],
-        demand_tiles: &[ffi::DemandTileState],
-    ) -> ffi::CityInformation {
-        let (statistics, public_workers) =
-            self.simulation
-                .city_statistics(residential_tiles, work_place_tiles, demand_tiles);
-        ffi::CityInformation {
-            city_name: self.city_name.clone(),
-            mayor_name: self.mayor_name.clone(),
-            statistics,
-            public_workers,
-        }
-    }
-
-    pub(crate) fn monthly_history_revision(&self) -> u64 {
-        self.simulation.monthly_history_revision
-    }
-
-    pub(crate) fn monthly_history(&self) -> Vec<ffi::MonthlyCityRecord> {
-        self.simulation.monthly_history.clone()
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::citymap::ffi;
     use crate::simulation::{
+        SimulationState,
         employment::{COMMERCIAL, PUBLIC},
         test_support::{FixedRandom, advance, residential_tile, state_at},
     };

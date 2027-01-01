@@ -1,7 +1,8 @@
 use super::{
-    RustCityMap, RustTileObjectReference,
+    RustCityMap,
     build::{building_direction, direction_name, live_building_count, plan_placement},
     ffi::{BuildRequest, BuildTile, ZoneAddon, ZoneBuilding, ZoneKind, ZoningInputs},
+    models::RustTileObjectReference,
 };
 
 use std::collections::HashMap;
@@ -84,12 +85,12 @@ impl RustCityMap {
         if minutes_delta <= 0 {
             return 0;
         }
-        (i64::from(self.simulation.time.minutes.rem_euclid(MINUTES_PER_ROLL))
+        (i64::from(self.simulation.time().minutes.rem_euclid(MINUTES_PER_ROLL))
             + i64::from(minutes_delta))
             / i64::from(MINUTES_PER_ROLL)
     }
 
-    pub(crate) fn will_run_zoning(&self, minutes_delta: i32) -> bool {
+    pub(super) fn will_run_zoning(&self, minutes_delta: i32) -> bool {
         self.zoning_rounds(minutes_delta) > 0
             && self
                 .tiles
@@ -236,8 +237,14 @@ impl RustCityMap {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::citymap::{RustTile, ffi, new_city_map};
+    use super::{HIGH_DENSITY, LOW_DENSITY, OBJECT_TYPE, ZONES};
+    use crate::citymap::{
+        RustCityMap, ffi,
+        ffi::{BuildTile, ZoneAddon, ZoneKind, ZoningInputs},
+        models::RustTile,
+        new_city_map,
+        tests::sample_map_path,
+    };
     use std::time::{SystemTime, UNIX_EPOCH};
 
     fn tile(x: i32, y: i32, road: bool) -> BuildTile {
@@ -299,10 +306,12 @@ mod tests {
     #[test]
     fn paused_month_end_skips_finance_and_zoning_until_resumed() {
         let mut city = city(2, 2);
-        city.simulation.time.month = 12;
-        city.simulation.time.date = 31;
-        city.simulation.time.hour = 23;
-        city.simulation.time.minutes = 59;
+        let mut simulation = city.simulation.save_state();
+        simulation.time.month = 12;
+        simulation.time.date = 31;
+        simulation.time.hour = 23;
+        simulation.time.minutes = 59;
+        city.simulation.restore_save_state(simulation, Vec::new());
         assert!(city.set_zone(tile(0, 1, false), ZoneKind::HighResidential));
         let before = city.simulation_snapshot();
         let tick = |city: &mut RustCityMap, elapsed_ns| {
@@ -396,7 +405,9 @@ mod tests {
     #[test]
     fn hourly_rolls_pick_only_the_matching_density_and_construction_is_free() {
         let mut city = city(2, 2);
-        city.simulation.time.minutes = 58;
+        let mut simulation = city.simulation.save_state();
+        simulation.time.minutes = 58;
+        city.simulation.restore_save_state(simulation, Vec::new());
         assert!(city.set_zone(tile(0, 1, false), ZoneKind::HighResidential));
         assert!(!city.will_run_zoning(1));
         assert!(city.will_run_zoning(2));
@@ -594,7 +605,7 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let path = super::super::tests::sample_map_path(&format!(
+        let path = sample_map_path(&format!(
             "all-residential-{}-{unique}.cbj",
             std::process::id()
         ));
@@ -636,10 +647,7 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let path = super::super::tests::sample_map_path(&format!(
-            "zoning-{}-{unique}.cbj",
-            std::process::id()
-        ));
+        let path = sample_map_path(&format!("zoning-{}-{unique}.cbj", std::process::id()));
         let path_string = path.to_string_lossy().into_owned();
         assert!(city.save_to_file(path_string.clone()));
         let mut loaded = new_city_map();

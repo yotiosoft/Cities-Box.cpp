@@ -68,8 +68,12 @@ pub(super) fn noise_band(noise_rate: i32) -> NoiseBand {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::citymap::{RustTile, ffi::BuildTile, new_city_map};
+    use super::{CONNECTABLE, DISTRICTS, LEGACY_PUBLIC_RESERVATION, TERRAIN, noise_band};
+    use crate::citymap::{
+        ffi::{BuildTile, DistrictKind, NoiseBand, ZoneKind},
+        models::RustTile,
+        new_city_map,
+    };
 
     fn empty_tile() -> BuildTile {
         BuildTile {

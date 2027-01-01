@@ -1,6 +1,7 @@
 use super::{
     SimulationState,
     employment::{COMMERCIAL, FARM, INDUSTRIAL, OFFICE, PUBLIC},
+    state::normalize_budget,
 };
 use crate::citymap::ffi;
 use std::collections::{HashMap, HashSet};
@@ -177,8 +178,7 @@ fn finite_nonnegative(value: f64) -> f64 {
 }
 
 fn scale_maintenance(maintenance: i64, budget: i32) -> i64 {
-    let scaled =
-        i128::from(maintenance.max(0)) * i128::from(super::state::normalize_budget(budget)) / 100;
+    let scaled = i128::from(maintenance.max(0)) * i128::from(normalize_budget(budget)) / 100;
     scaled.min(i128::from(i64::MAX)) as i64
 }
 

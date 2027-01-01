@@ -1,4 +1,4 @@
-use super::{SimulationState, random::SimulationRandomSource};
+use super::{SimulationState, random::SimulationRandomSource, state::scale_by_tax};
 use crate::citymap::ffi;
 
 impl SimulationState {
@@ -45,8 +45,7 @@ impl SimulationState {
         }
 
         // 増加数は0..free_capacity未満
-        let added =
-            super::state::scale_by_tax(random.random_below(free_capacity), self.tax_residential);
+        let added = scale_by_tax(random.random_below(free_capacity), self.tax_residential);
         if added == 0 {
             return;
         }

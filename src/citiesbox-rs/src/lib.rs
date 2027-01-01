@@ -1,3 +1,3 @@
-pub mod citymap;
-pub mod images;
+mod citymap;
+mod images;
 mod simulation;

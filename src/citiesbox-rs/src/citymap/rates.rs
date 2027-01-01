@@ -107,7 +107,8 @@ fn add_rate(tile: &mut ffi::TileRateState, kind: i32, delta: i32) {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{CRIME_RATE, EDUCATION_RATE, LAND_PRICE, NOISE_RATE, apply_effects};
+    use crate::citymap::ffi;
 
     fn tiles(width: i32, height: i32) -> Vec<ffi::TileRateState> {
         (0..height)

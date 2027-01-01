@@ -6,7 +6,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::ffi::{ConnectableNetworkAnalysis, ConnectableNetworkEdge, ConnectableNetworkNode};
+use super::{
+    connectable::{categories_can_connect, direction_id as d},
+    ffi::{ConnectableNetworkAnalysis, ConnectableNetworkEdge, ConnectableNetworkNode},
+};
 
 #[derive(Clone, Debug)]
 struct NetworkNode {
@@ -25,13 +28,13 @@ struct NetworkEdge {
 }
 
 #[derive(Debug, Default)]
-pub(crate) struct ConnectableNetwork {
+pub(super) struct ConnectableNetwork {
     nodes: BTreeMap<i32, NetworkNode>,
     edges: BTreeMap<(i32, i32), NetworkEdge>,
 }
 
 impl ConnectableNetwork {
-    pub(crate) fn upsert_node(&mut self, node: ConnectableNetworkNode) {
+    pub(super) fn upsert_node(&mut self, node: ConnectableNetworkNode) {
         let under_construction = self
             .nodes
             .get(&node.object_id)
@@ -50,7 +53,7 @@ impl ConnectableNetwork {
         );
     }
 
-    pub(crate) fn connect(&mut self, edge: ConnectableNetworkEdge) -> bool {
+    pub(super) fn connect(&mut self, edge: ConnectableNetworkEdge) -> bool {
         if edge.from_object_id == edge.to_object_id
             || !self.nodes.contains_key(&edge.from_object_id)
             || !self.nodes.contains_key(&edge.to_object_id)
@@ -87,14 +90,14 @@ impl ConnectableNetwork {
         true
     }
 
-    pub(crate) fn remove_node(&mut self, object_id: i32) -> bool {
+    pub(super) fn remove_node(&mut self, object_id: i32) -> bool {
         let removed = self.nodes.remove(&object_id).is_some();
         self.edges
             .retain(|(from, to), _| *from != object_id && *to != object_id);
         removed
     }
 
-    pub(crate) fn take_unfinished_isolated_object_ids(&mut self) -> Vec<i32> {
+    pub(super) fn take_unfinished_isolated_object_ids(&mut self) -> Vec<i32> {
         let nodes = self
             .nodes
             .iter()
@@ -125,7 +128,7 @@ impl ConnectableNetwork {
         unfinished
     }
 
-    pub(crate) fn rebuild(
+    pub(super) fn rebuild(
         &mut self,
         nodes: Vec<ConnectableNetworkNode>,
     ) -> ConnectableNetworkAnalysis {
@@ -154,10 +157,7 @@ impl ConnectableNetwork {
                         continue;
                     };
                     if atomic_directions(to.direction_id).contains(&to_direction)
-                        && super::connectable::categories_can_connect(
-                            &from.category_ids,
-                            &to.category_ids,
-                        )
+                        && categories_can_connect(&from.category_ids, &to.category_ids)
                     {
                         self.connect(ConnectableNetworkEdge {
                             from_object_id: from_id,
@@ -218,8 +218,6 @@ impl ConnectableNetwork {
 }
 
 fn atomic_directions(direction: i32) -> Vec<i32> {
-    use super::connectable::direction_id as d;
-
     let all = [
         d::NORTH,
         d::NORTHEAST,
@@ -332,7 +330,7 @@ fn direction_step(direction: i32) -> (i32, i32, i32) {
     }
 }
 
-pub(crate) fn analyze(
+pub(super) fn analyze(
     nodes: Vec<ConnectableNetworkNode>,
     edges: Vec<ConnectableNetworkEdge>,
 ) -> ConnectableNetworkAnalysis {
@@ -412,7 +410,11 @@ pub(crate) fn analyze(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{ConnectableNetwork, analyze};
+    use crate::citymap::{
+        connectable::{category_id as c, direction_id as d},
+        ffi::{ConnectableNetworkEdge, ConnectableNetworkNode},
+    };
 
     fn node(object_id: i32, under_construction: bool) -> ConnectableNetworkNode {
         ConnectableNetworkNode {
@@ -420,7 +422,7 @@ mod tests {
             x: object_id,
             y: 0,
             connectable_kind: 2,
-            direction_id: super::super::connectable::direction_id::NONE,
+            direction_id: d::NONE,
             category_ids: vec![1, 2],
             under_construction,
         }
@@ -529,7 +531,6 @@ mod tests {
 
     #[test]
     fn rebuilds_reciprocal_cardinal_connections() {
-        use super::super::connectable::direction_id as d;
         let mut network = ConnectableNetwork::default();
         let mut west = node(1, false);
         west.x = 4;
@@ -546,7 +547,6 @@ mod tests {
 
     #[test]
     fn rebuild_requires_reciprocal_direction_and_compatible_categories() {
-        use super::super::connectable::{category_id as c, direction_id as d};
         let mut network = ConnectableNetwork::default();
         let mut road = node(1, false);
         road.x = 4;
@@ -568,7 +568,6 @@ mod tests {
 
     #[test]
     fn rebuilds_diagonal_waterway_connections() {
-        use super::super::connectable::{category_id as c, direction_id as d};
         let mut network = ConnectableNetwork::default();
         let mut northwest = node(1, false);
         northwest.x = 4;

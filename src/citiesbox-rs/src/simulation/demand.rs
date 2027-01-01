@@ -1,4 +1,4 @@
-use super::{SimulationState, random::SimulationRandomSource};
+use super::{SimulationState, random::SimulationRandomSource, state::tax_attractiveness};
 use crate::citymap::ffi;
 
 const COMMERCIAL: i32 = 1;
@@ -66,7 +66,7 @@ impl SimulationState {
 }
 
 fn apply_tax_penalty(demand: f64, tax: f64) -> f64 {
-    let penalty = (1.0 - super::state::tax_attractiveness(tax)) * 100.0;
+    let penalty = (1.0 - tax_attractiveness(tax)) * 100.0;
     (demand - penalty).clamp(0.0, 100.0)
 }
 
@@ -127,7 +127,8 @@ fn hsp_demand_limit(value: i32) -> f64 {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{COMMERCIAL, FARM, INDUSTRIAL, OFFICE, tile_happiness};
+    use crate::citymap::ffi;
     use crate::simulation::test_support::{FixedRandom, state_at};
 
     fn demand_tile(land_price: i32, crime_rate: i32, education_rate: i32) -> ffi::DemandTileState {

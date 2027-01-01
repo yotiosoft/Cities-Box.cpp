@@ -1,10 +1,16 @@
-use super::{RustCityMap, save::atomic_write_with_backup};
+#[cfg(target_os = "emscripten")]
+use super::persistence::sidecar_path;
+use super::{
+    RustCityMap,
+    ffi::AutosaveEntry,
+    persistence::{atomic_write_with_backup, read_save_time},
+};
 use std::{fs, path::PathBuf};
 
 #[derive(Default)]
-pub(crate) struct MonthlyAutosave {
-    pub(crate) enabled: bool,
-    pub(crate) pending: Option<(i32, i32)>,
+pub(super) struct MonthlyAutosave {
+    enabled: bool,
+    pending: Option<(i32, i32)>,
     status: Option<Result<String, String>>,
     #[cfg(target_os = "emscripten")]
     writes: std::collections::VecDeque<(i32, (i32, i32))>,
@@ -85,7 +91,7 @@ pub(super) fn autosave_directory() -> String {
     autosave_folder().to_string_lossy().into_owned()
 }
 
-pub(super) fn autosave_files() -> Vec<super::ffi::AutosaveEntry> {
+pub(super) fn autosave_files() -> Vec<AutosaveEntry> {
     list_autosaves(&autosave_folder())
 }
 
@@ -105,7 +111,7 @@ fn autosave_slots(folder: &std::path::Path) -> impl Iterator<Item = (fs::DirEntr
         })
 }
 
-fn list_autosaves(folder: &std::path::Path) -> Vec<super::ffi::AutosaveEntry> {
+fn list_autosaves(folder: &std::path::Path) -> Vec<AutosaveEntry> {
     let mut files: Vec<_> = autosave_slots(folder)
         .map(|(entry, filename)| autosave_entry(entry, filename))
         .collect();
@@ -113,7 +119,7 @@ fn list_autosaves(folder: &std::path::Path) -> Vec<super::ffi::AutosaveEntry> {
     files
 }
 
-fn autosave_entry(entry: fs::DirEntry, filename: String) -> super::ffi::AutosaveEntry {
+fn autosave_entry(entry: fs::DirEntry, filename: String) -> AutosaveEntry {
     #[cfg(target_os = "emscripten")]
     {
         #[derive(serde::Deserialize)]
@@ -121,10 +127,10 @@ fn autosave_entry(entry: fs::DirEntry, filename: String) -> super::ffi::Autosave
             game_time: String,
             modified_unix_seconds: i64,
         }
-        let metadata_path = super::save::sidecar_path(&entry.path(), ".meta");
+        let metadata_path = sidecar_path(&entry.path(), ".meta");
         if let Ok(bytes) = fs::read(metadata_path) {
             if let Ok(metadata) = serde_json::from_slice::<BrowserMetadata>(&bytes) {
-                return super::ffi::AutosaveEntry {
+                return AutosaveEntry {
                     filename,
                     game_time: metadata.game_time,
                     modified_unix_seconds: metadata.modified_unix_seconds,
@@ -146,31 +152,14 @@ fn autosave_entry(entry: fs::DirEntry, filename: String) -> super::ffi::Autosave
     let modified_unix_seconds = -1;
     let game_time = fs::read(entry.path())
         .ok()
-        .and_then(|bytes| read_game_time(&bytes))
+        .and_then(|bytes| read_save_time(&bytes))
+        .map(|time| format_game_time(time.year, time.month, time.date, time.hour, time.minutes))
         .unwrap_or_default();
-    super::ffi::AutosaveEntry {
+    AutosaveEntry {
         filename,
         game_time,
         modified_unix_seconds,
     }
-}
-
-fn read_game_time(bytes: &[u8]) -> Option<String> {
-    #[derive(serde::Deserialize)]
-    struct Header {
-        #[serde(rename = "Time")]
-        time: super::TimeJson,
-    }
-
-    let json = super::load::xor_bytes(bytes, b"citiesboxmapdatafilexor");
-    let time = serde_json::from_slice::<Header>(&json).ok()?.time;
-    Some(format_game_time(
-        time.year,
-        time.month,
-        time.date,
-        time.hour,
-        time.minutes,
-    ))
 }
 
 fn format_game_time(year: i32, month: i32, date: i32, hour: i32, minutes: i32) -> String {
@@ -264,7 +253,21 @@ impl RustCityMap {
         self.autosave.enabled = enabled;
     }
 
-    pub(super) fn autosave_pending(&self) -> bool {
+    pub(crate) fn autosave_enabled(&self) -> bool {
+        self.autosave.enabled
+    }
+
+    pub(crate) fn schedule_monthly_autosave(
+        &mut self,
+        previous_month: (i32, i32),
+        month: (i32, i32),
+    ) {
+        if self.autosave.enabled && month != previous_month {
+            self.autosave.pending = Some(month);
+        }
+    }
+
+    pub(crate) fn autosave_pending(&self) -> bool {
         self.autosave.pending.is_some()
     }
 
@@ -329,7 +332,7 @@ impl RustCityMap {
 
         #[cfg(target_os = "emscripten")]
         if let Some((month, name, bytes)) = self.take_autosave_data(sync_error) {
-            let time = &self.simulation.time;
+            let time = self.simulation.time();
             let game_time =
                 format_game_time(time.year, time.month, time.date, time.hour, time.minutes);
             let ticket = unsafe {
@@ -374,8 +377,12 @@ impl RustCityMap {
 
 #[cfg(all(test, not(target_os = "emscripten")))]
 mod tests {
-    use super::*;
-    use crate::citymap::{ffi, new_city_map, save::sidecar_path};
+    use super::{list_autosaves, new_city_id, read_preference, write_preference};
+    use crate::citymap::{
+        RustCityMap, ffi, new_city_map,
+        persistence::{sidecar_path, xor_bytes},
+    };
+    use std::{fs, path::PathBuf};
 
     struct TestStorage(PathBuf);
 
@@ -407,13 +414,15 @@ mod tests {
         city.set_new_city_metadata("同名の都市".into(), "AutosaveTest".into());
         city.map_size = [1, 1];
         city.tiles = vec![vec![Default::default()]];
-        city.simulation.time = ffi::TimeStruct {
+        let mut simulation = city.simulation.save_state();
+        simulation.time = ffi::TimeStruct {
             year: 2023,
             month: 12,
             date: 31,
             hour: 23,
             minutes: 59,
         };
+        city.simulation.restore_save_state(simulation, Vec::new());
         city
     }
 
@@ -459,8 +468,7 @@ mod tests {
     #[test]
     fn paused_and_disabled_weather_does_not_advance() {
         let mut city = test_city();
-        city.simulation.temperature = 3;
-        city.simulation.weather.advance_with_roll(180, |_| 0);
+        city.advance_weather_with_roll(3, 180, |_| 0);
         assert_eq!(city.simulation_snapshot().weather, ffi::Weather::Rain);
 
         city.toggle_simulation_pause();
@@ -512,8 +520,7 @@ mod tests {
             dark_on_night: false,
         };
         assert!(city.update_city_settings(settings).is_empty());
-        city.simulation.temperature = 2;
-        city.simulation.weather.advance_with_roll(180, |_| 0);
+        city.advance_weather_with_roll(2, 180, |_| 0);
         assert_eq!(city.simulation_snapshot().weather, ffi::Weather::Snow);
         assert!(city.save_to_file(manual.to_string_lossy().into_owned()));
 
@@ -536,7 +543,7 @@ mod tests {
         let city = reload(&autosave);
         assert_eq!(city.city_settings().city_name, "新しい都市");
         assert!(!city.city_settings().change_weather);
-        assert_eq!(city.simulation.time.month, 2);
+        assert_eq!(city.simulation.time().month, 2);
         assert_eq!(city.city_id, id);
     }
 
@@ -565,11 +572,7 @@ mod tests {
         object.remove("Change_Weather");
         object.remove("Dark_on_Night");
         let json = serde_json::to_vec(&value).unwrap();
-        fs::write(
-            &path,
-            super::super::load::xor_bytes(&json, b"citiesboxmapdatafilexor"),
-        )
-        .unwrap();
+        fs::write(&path, xor_bytes(&json, b"citiesboxmapdatafilexor")).unwrap();
         let city = reload(&path);
         let settings = city.city_settings();
         assert!(settings.change_weather && settings.dark_on_night);
@@ -607,7 +610,7 @@ mod tests {
         city.toggle_simulation_pause();
         assert_eq!(advance(&mut city, 31 * 24 * 60).consumed_minutes, 0);
         assert!(!city.autosave_pending());
-        assert_eq!(city.simulation.time.month, 1);
+        assert_eq!(city.simulation.time().month, 1);
     }
 
     #[test]
@@ -640,16 +643,16 @@ mod tests {
                     .as_secs() as i64
             );
             let loaded = reload(&path);
-            let time = &loaded.simulation.time;
+            let time = loaded.simulation.time();
             assert_eq!(
                 (time.year, time.month, time.date, time.hour, time.minutes),
                 (2024, month, 1, 0, 0)
             );
-            assert_eq!(loaded.simulation.money, 100_000 - month * 100);
+            assert_eq!(loaded.simulation_snapshot().money, 100_000 - month * 100);
             assert_eq!(loaded.monthly_history().len(), month as usize);
             assert_eq!(
                 loaded.monthly_history().last().unwrap().statistics.money,
-                loaded.simulation.money
+                loaded.simulation_snapshot().money
             );
             assert_eq!(loaded.tiles[0][0].original_name, format!("month-{month}"));
             assert_eq!(loaded.autosave_filename(), city.autosave_filename());
@@ -693,7 +696,7 @@ mod tests {
         fs::remove_dir(&backup).unwrap();
         advance(&mut first, 29 * 24 * 60);
         first.finish_autosave_in(&directory, String::new());
-        assert_eq!(reload(&first_path).simulation.time.month, 3);
+        assert_eq!(reload(&first_path).simulation.time().month, 3);
         assert_eq!(fs::read(&backup).unwrap(), first_bytes);
         assert_eq!(fs::read(&second_path).unwrap(), second_bytes);
         assert_eq!(fs::read(&manual).unwrap(), manual_bytes);

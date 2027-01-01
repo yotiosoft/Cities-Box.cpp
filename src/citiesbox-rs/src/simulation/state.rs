@@ -1,32 +1,10 @@
-use super::random::SimulationRandomSource;
-use super::time_control::TimeControl;
+use super::{SimulationSaveState, SimulationState, random::SimulationRandomSource};
 use crate::citymap::ffi;
-
-pub(crate) struct SimulationState {
-    pub(crate) time_control: TimeControl,
-    pub(crate) time: ffi::TimeStruct,
-    pub(crate) population: i32,
-    pub(crate) monthly_history: Vec<ffi::MonthlyCityRecord>,
-    pub(super) monthly_history_revision: u64,
-    pub(crate) money: i32,
-    pub(crate) temperature: i32,
-    pub(crate) weather: super::weather::WeatherCycle,
-    pub(crate) demand: ffi::RCOIFstruct,
-    pub(crate) budget_police: i32,
-    pub(crate) budget_fire: i32,
-    pub(crate) budget_post: i32,
-    pub(crate) budget_education: i32,
-    pub(crate) tax_residential: f64,
-    pub(crate) tax_commercial: f64,
-    pub(crate) tax_office: f64,
-    pub(crate) tax_industrial: f64,
-    pub(crate) tax_farm: f64,
-}
 
 impl SimulationState {
     pub(crate) fn new() -> Self {
         Self {
-            time_control: TimeControl::default(),
+            time_control: Default::default(),
             time: ffi::TimeStruct {
                 year: 2024,
                 month: 1,
@@ -57,6 +35,62 @@ impl SimulationState {
             tax_industrial: 7.0,
             tax_farm: 7.0,
         }
+    }
+
+    pub(crate) fn start_new_city(&mut self) {
+        self.reset_time_control_and_weather();
+        self.replace_monthly_history(Vec::new());
+    }
+
+    pub(crate) fn time(&self) -> &ffi::TimeStruct {
+        &self.time
+    }
+
+    pub(crate) fn save_state(&self) -> SimulationSaveState {
+        SimulationSaveState {
+            time: self.time.clone(),
+            population: self.population,
+            money: self.money,
+            temperature: self.temperature,
+            demand: self.demand.clone(),
+            budget: ffi::BudgetSettings {
+                police: self.budget_police,
+                fire: self.budget_fire,
+                post: self.budget_post,
+                education: self.budget_education,
+            },
+            tax: ffi::TaxSettings {
+                residential: self.tax_residential,
+                commercial: self.tax_commercial,
+                office: self.tax_office,
+                industrial: self.tax_industrial,
+                farm: self.tax_farm,
+            },
+        }
+    }
+
+    pub(crate) fn restore_save_state(
+        &mut self,
+        state: SimulationSaveState,
+        monthly_history: Vec<ffi::MonthlyCityRecord>,
+    ) {
+        self.reset_time_control_and_weather();
+        self.time = state.time;
+        self.population = state.population;
+        self.money = state.money;
+        self.temperature = state.temperature;
+        self.demand = state.demand;
+        self.replace_monthly_history(monthly_history);
+        self.set_finance_settings(state.budget, state.tax);
+    }
+
+    fn reset_time_control_and_weather(&mut self) {
+        self.time_control = Default::default();
+        self.reset_weather();
+    }
+
+    pub(crate) fn reset_weather(&mut self) {
+        self.weather = Default::default();
     }
 
     pub(super) fn snapshot(&self) -> ffi::SimulationSnapshot {
@@ -157,11 +191,11 @@ impl SimulationState {
     }
 }
 
-pub(crate) fn normalize_budget(value: i32) -> i32 {
+pub(super) fn normalize_budget(value: i32) -> i32 {
     value.clamp(0, 200)
 }
 
-pub(crate) fn normalize_tax(value: f64) -> f64 {
+fn normalize_tax(value: f64) -> f64 {
     if value.is_finite() {
         value.clamp(0.0, 100.0)
     } else {

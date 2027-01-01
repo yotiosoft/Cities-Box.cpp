@@ -19,7 +19,7 @@ mod ffi {
     }
 }
 
-pub struct ImageCatalog {
+struct ImageCatalog {
     entries: Vec<ffi::ImageEntry>,
 }
 

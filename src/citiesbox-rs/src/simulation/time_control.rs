@@ -8,7 +8,7 @@ const UNITS_PER_MINUTE: u64 = 4 * NANOS_PER_SECOND;
 // Bound catch-up work after a stall or background tab resume.
 const MAX_ELAPSED_NS: u64 = NANOS_PER_SECOND / 4;
 
-pub(crate) struct TimeControl {
+pub(super) struct TimeControl {
     pub(super) paused: bool,
     pub(super) speed: SimulationSpeed,
     remainder: u64,
@@ -50,7 +50,8 @@ impl TimeControl {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::TimeControl;
+    use crate::citymap::ffi::SimulationSpeed;
 
     #[test]
     fn cycles_from_normal_through_every_speed_while_paused() {

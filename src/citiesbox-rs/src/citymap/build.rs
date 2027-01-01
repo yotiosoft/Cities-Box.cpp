@@ -232,8 +232,11 @@ pub(super) fn plan_placement<'a>(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::citymap::ffi::{BuildOption, BuildTile};
+    use super::{
+        EAST, NORTH, NORTH_EAST, NORTH_WEST, Rejection, SOUTH_EAST, SOUTH_WEST, direction_name,
+        plan_build,
+    };
+    use crate::citymap::ffi::{BuildOption, BuildRequest, BuildTile};
 
     fn tile(x: i32, y: i32, road: bool, structure: bool) -> BuildTile {
         BuildTile {

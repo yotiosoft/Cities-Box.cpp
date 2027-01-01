@@ -1,14 +1,17 @@
-use super::*;
+use super::{
+    RustCityMap,
+    autosave::new_city_id,
+    ffi,
+    models::{RustObject, RustSchool, RustTile, RustTileObjectReference, RustWorkPlace},
+};
 
 impl RustCityMap {
     pub(super) fn set_new_city_metadata(&mut self, city_name: String, addon_set_name: String) {
-        self.simulation.time_control = Default::default();
-        self.simulation.weather = Default::default();
+        self.simulation.start_new_city();
         self.change_weather = true;
         self.dark_on_night = true;
         self.tiles.clear();
-        self.simulation.replace_monthly_history(Vec::new());
-        self.city_id = super::autosave::new_city_id();
+        self.city_id = new_city_id();
         self.autosave.reset_city();
         self.city_name = city_name;
         self.addon_set_name = addon_set_name;
@@ -47,7 +50,7 @@ impl RustCityMap {
             self.mayor_name = mayor_name.into();
         }
         if self.change_weather != settings.change_weather {
-            self.simulation.weather = Default::default();
+            self.simulation.reset_weather();
         }
         self.change_weather = settings.change_weather;
         self.dark_on_night = settings.dark_on_night;
@@ -95,12 +98,11 @@ impl RustCityMap {
         self.objects.insert(
             id,
             RustObject {
-                id,
                 addon_name_en: addon_en,
                 original_name: orig_name,
                 type_id,
                 direction_id: dir_id,
-                origin_coordinate: CoordinateJson { x, y },
+                origin_coordinate: [x, y],
                 visible,
             },
         );

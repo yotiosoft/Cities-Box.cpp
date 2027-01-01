@@ -1,4 +1,17 @@
-use super::*;
+use super::SaveDataJson;
+use crate::citymap::{
+    RustCityMap,
+    autosave::{legacy_city_id, new_city_id, valid_city_id},
+    ffi,
+    models::{RustObject, RustSchool, RustTile, RustTileObjectReference, RustWorkPlace},
+    network::ConnectableNetwork,
+};
+use crate::simulation::SimulationSaveState;
+use serde_json::{Value, json};
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
 
 #[derive(Default)]
 struct AddonMetadata {
@@ -177,7 +190,7 @@ fn load_addon_catalog(
     Ok(catalog)
 }
 
-pub(super) fn xor_bytes(input: &[u8], key: &[u8]) -> Vec<u8> {
+pub(in crate::citymap) fn xor_bytes(input: &[u8], key: &[u8]) -> Vec<u8> {
     input
         .iter()
         .enumerate()
@@ -667,12 +680,8 @@ fn read_and_normalize_map(
         .map_err(|error| format!("セーブデータの構造が不正です: {error}"))?;
     validate_save_data(&data, &catalog)?;
     normalize_legacy_reservations(&mut data);
-    if !data
-        .city_id
-        .as_deref()
-        .is_some_and(super::autosave::valid_city_id)
-    {
-        data.city_id = Some(super::autosave::legacy_city_id(path, &encrypted));
+    if !data.city_id.as_deref().is_some_and(valid_city_id) {
+        data.city_id = Some(legacy_city_id(path, &encrypted));
     }
     Ok((data, catalog))
 }
@@ -766,7 +775,7 @@ fn loaded_city_data(data: &SaveDataJson) -> ffi::LoadedCityData {
 }
 
 impl RustCityMap {
-    pub(super) fn load_city_map(&mut self, path: String) -> ffi::LoadCityResult {
+    pub(in crate::citymap) fn load_city_map(&mut self, path: String) -> ffi::LoadCityResult {
         match read_and_normalize_map(Path::new(&path)) {
             Ok((data, _catalog)) => {
                 let city = loaded_city_data(&data);
@@ -788,7 +797,7 @@ impl RustCityMap {
         }
     }
 
-    pub(super) fn commit_loaded_city_map(&mut self) -> bool {
+    pub(in crate::citymap) fn commit_loaded_city_map(&mut self) -> bool {
         if let Some(data) = self.pending_load.take() {
             self.apply_loaded_data(data);
             true
@@ -799,51 +808,54 @@ impl RustCityMap {
 
     fn apply_loaded_data(&mut self, data: SaveDataJson) {
         // 接続辺は現行セーブ形式に存在しないため、別の都市の実行時状態を持ち越さない。
-        self.connectable_network = super::network::ConnectableNetwork::default();
+        self.connectable_network = ConnectableNetwork::default();
         self.version = data.version;
         self.addon_set_name = data.addon_set;
         self.city_name = data.city_name;
         self.city_id = data
             .city_id
-            .filter(|id| super::autosave::valid_city_id(id))
-            .unwrap_or_else(super::autosave::new_city_id);
+            .filter(|id| valid_city_id(id))
+            .unwrap_or_else(new_city_id);
         self.autosave.reset_city();
         self.mayor_name = data.mayor_name;
-        self.simulation.time_control = Default::default();
-        self.simulation.weather = Default::default();
-        self.simulation.population = data.total_population;
         self.change_weather = data.change_weather;
-        self.simulation.temperature = data.temperature;
         self.dark_on_night = data.dark_on_night;
         self.map_size = [data.map_size.width, data.map_size.height];
-        self.simulation.time = ffi::TimeStruct {
-            year: data.time.year,
-            month: data.time.month,
-            date: data.time.date,
-            hour: data.time.hour,
-            minutes: data.time.minutes,
-        };
-        self.simulation.demand = ffi::RCOIFstruct {
-            residential: data.demand.residential,
-            commercial: data.demand.commercial,
-            office: data.demand.office,
-            industrial: data.demand.industrial,
-            farm: data.demand.farm,
-        };
-        self.simulation.money = data.money;
-        self.simulation
-            .replace_monthly_history(data.monthly_history.into_iter().map(Into::into).collect());
-        self.simulation.budget_police = crate::simulation::normalize_budget(data.budget.police);
-        self.simulation.budget_fire =
-            crate::simulation::normalize_budget(data.budget.fire_depertment);
-        self.simulation.budget_post = crate::simulation::normalize_budget(data.budget.post_office);
-        self.simulation.budget_education =
-            crate::simulation::normalize_budget(data.budget.education);
-        self.simulation.tax_residential = crate::simulation::normalize_tax(data.tax.residential);
-        self.simulation.tax_commercial = crate::simulation::normalize_tax(data.tax.commercial);
-        self.simulation.tax_office = crate::simulation::normalize_tax(data.tax.office);
-        self.simulation.tax_industrial = crate::simulation::normalize_tax(data.tax.industrial);
-        self.simulation.tax_farm = crate::simulation::normalize_tax(data.tax.farm);
+        self.simulation.restore_save_state(
+            SimulationSaveState {
+                time: ffi::TimeStruct {
+                    year: data.time.year,
+                    month: data.time.month,
+                    date: data.time.date,
+                    hour: data.time.hour,
+                    minutes: data.time.minutes,
+                },
+                population: data.total_population,
+                temperature: data.temperature,
+                demand: ffi::RCOIFstruct {
+                    residential: data.demand.residential,
+                    commercial: data.demand.commercial,
+                    office: data.demand.office,
+                    industrial: data.demand.industrial,
+                    farm: data.demand.farm,
+                },
+                money: data.money,
+                budget: ffi::BudgetSettings {
+                    police: data.budget.police,
+                    fire: data.budget.fire_depertment,
+                    post: data.budget.post_office,
+                    education: data.budget.education,
+                },
+                tax: ffi::TaxSettings {
+                    residential: data.tax.residential,
+                    commercial: data.tax.commercial,
+                    office: data.tax.office,
+                    industrial: data.tax.industrial,
+                    farm: data.tax.farm,
+                },
+            },
+            data.monthly_history.into_iter().map(Into::into).collect(),
+        );
 
         self.objects = data
             .objects
@@ -853,12 +865,11 @@ impl RustCityMap {
                 (
                     id,
                     RustObject {
-                        id,
                         addon_name_en: object.addon_name,
                         original_name: object.original_name,
                         type_id: object.type_id,
                         direction_id: object.direction_id,
-                        origin_coordinate: object.origin_coordinate,
+                        origin_coordinate: [object.origin_coordinate.x, object.origin_coordinate.y],
                         visible: object.visible,
                     },
                 )
@@ -920,7 +931,10 @@ impl RustCityMap {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::super::SaveDataJson;
+    use super::normalize_legacy_reservations;
+    use crate::citymap::{ffi, models::RustTile, new_city_map};
+    use serde_json::Value;
 
     #[test]
     fn preserves_mixed_reservations_in_saves_without_a_zoning_version() {

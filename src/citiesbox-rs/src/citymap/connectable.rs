@@ -4,127 +4,135 @@
 //! Rust-side destination for connection rules while C++ continues to apply
 //! decisions to `Object*`, `Tile`, and addon instances.
 
-pub(crate) mod type_id {
-    pub const DISABLED: i32 = 0;
-    pub const NORMAL: i32 = 1;
-    pub const DEFAULT: i32 = 3;
-    pub const TURN: i32 = 4;
-    pub const INTERSECTION_T: i32 = 5;
-    pub const INTERSECTION_CROSS: i32 = 6;
-    pub const DEAD_END: i32 = 7;
-    pub const TRAIN_CROSSING: i32 = 8;
-    pub const BRIDGE: i32 = 9;
-    pub const WATER_ESTUARY: i32 = 12;
-    pub const WATER_INTERSECTION_CROSS_WITHOUT_ONE_CORNER: i32 = 13;
-    pub const WATER_INTERSECTION_T: i32 = 16;
-    pub const WATER_OFFSHORE: i32 = 17;
-    pub const WATER_TURN: i32 = 18;
+pub(super) mod type_id {
+    pub(in crate::citymap) const DISABLED: i32 = 0;
+    pub(super) const NORMAL: i32 = 1;
+    pub(super) const DEFAULT: i32 = 3;
+    pub(in crate::citymap) const TURN: i32 = 4;
+    pub(super) const INTERSECTION_T: i32 = 5;
+    pub(super) const INTERSECTION_CROSS: i32 = 6;
+    pub(in crate::citymap) const DEAD_END: i32 = 7;
+    pub(in crate::citymap) const TRAIN_CROSSING: i32 = 8;
+    pub(super) const BRIDGE: i32 = 9;
+    pub(super) const WATER_ESTUARY: i32 = 12;
+    pub(super) const WATER_INTERSECTION_CROSS_WITHOUT_ONE_CORNER: i32 = 13;
+    pub(super) const WATER_INTERSECTION_T: i32 = 16;
+    pub(super) const WATER_OFFSHORE: i32 = 17;
+    pub(super) const WATER_TURN: i32 = 18;
 }
 
-pub(crate) mod direction_id {
-    pub const DISABLED: i32 = -1;
-    pub const NONE: i32 = 0;
-    pub const NORTH: i32 = 1;
-    pub const SOUTH: i32 = 2;
-    pub const EAST: i32 = 5;
-    pub const WEST: i32 = 9;
-    pub const EAST_WEST: i32 = EAST + WEST;
-    pub const NORTH_SOUTH: i32 = NORTH + SOUTH;
-    pub const SOUTH_WEST: i32 = SOUTH + WEST;
-    pub const NORTH_WEST: i32 = NORTH + WEST;
-    pub const SOUTH_EAST: i32 = SOUTH + EAST;
-    pub const NORTH_EAST: i32 = NORTH + EAST;
-    pub const SOUTH_EAST_WEST: i32 = SOUTH + EAST + WEST;
-    pub const NORTH_EAST_WEST: i32 = NORTH + EAST + WEST;
-    pub const NORTH_SOUTH_WEST: i32 = NORTH + SOUTH + WEST;
-    pub const NORTH_SOUTH_EAST: i32 = NORTH + SOUTH + EAST;
-    pub const ALL: i32 = NORTH + EAST + SOUTH + WEST;
-    pub const NORTHEAST: i32 = 21;
-    pub const NORTHWEST: i32 = 22;
-    pub const SOUTHEAST: i32 = 26;
-    pub const SOUTHWEST: i32 = 29;
-    pub const OFFSHORE: i32 =
+pub(super) mod direction_id {
+    pub(in crate::citymap) const DISABLED: i32 = -1;
+    pub(in crate::citymap) const NONE: i32 = 0;
+    pub(in crate::citymap) const NORTH: i32 = 1;
+    pub(in crate::citymap) const SOUTH: i32 = 2;
+    pub(in crate::citymap) const EAST: i32 = 5;
+    pub(in crate::citymap) const WEST: i32 = 9;
+    pub(in crate::citymap) const EAST_WEST: i32 = EAST + WEST;
+    pub(in crate::citymap) const NORTH_SOUTH: i32 = NORTH + SOUTH;
+    pub(in crate::citymap) const SOUTH_WEST: i32 = SOUTH + WEST;
+    pub(in crate::citymap) const NORTH_WEST: i32 = NORTH + WEST;
+    pub(in crate::citymap) const SOUTH_EAST: i32 = SOUTH + EAST;
+    pub(in crate::citymap) const NORTH_EAST: i32 = NORTH + EAST;
+    pub(in crate::citymap) const SOUTH_EAST_WEST: i32 = SOUTH + EAST + WEST;
+    pub(in crate::citymap) const NORTH_EAST_WEST: i32 = NORTH + EAST + WEST;
+    pub(in crate::citymap) const NORTH_SOUTH_WEST: i32 = NORTH + SOUTH + WEST;
+    pub(in crate::citymap) const NORTH_SOUTH_EAST: i32 = NORTH + SOUTH + EAST;
+    pub(in crate::citymap) const ALL: i32 = NORTH + EAST + SOUTH + WEST;
+    pub(in crate::citymap) const NORTHEAST: i32 = 21;
+    pub(in crate::citymap) const NORTHWEST: i32 = 22;
+    pub(in crate::citymap) const SOUTHEAST: i32 = 26;
+    pub(in crate::citymap) const SOUTHWEST: i32 = 29;
+    pub(in crate::citymap) const OFFSHORE: i32 =
         NORTH + NORTHEAST + EAST + SOUTHEAST + SOUTH + SOUTHWEST + WEST + NORTHWEST;
-    pub const WITHOUT_SOUTHWEST_NORTHWEST: i32 = OFFSHORE - SOUTHWEST - NORTHWEST;
-    pub const WITHOUT_NORTHEAST_NORTHWEST: i32 = OFFSHORE - NORTHEAST - NORTHWEST;
-    pub const WITHOUT_SOUTHEAST_SOUTHWEST: i32 = OFFSHORE - SOUTHEAST - SOUTHWEST;
-    pub const WITHOUT_NORTHEAST_SOUTHEAST: i32 = OFFSHORE - NORTHEAST - SOUTHEAST;
-    pub const WITHOUT_EAST: i32 = OFFSHORE - NORTHEAST - EAST - SOUTHEAST;
-    pub const WITHOUT_SOUTH: i32 = OFFSHORE - SOUTHEAST - SOUTH - SOUTHWEST;
-    pub const WITHOUT_NORTH: i32 = OFFSHORE - NORTH - NORTHEAST - NORTHWEST;
-    pub const WITHOUT_WEST: i32 = OFFSHORE - SOUTHWEST - WEST - NORTHWEST;
-    pub const WITHOUT_NORTH_WEST_NORTHWEST: i32 = OFFSHORE - NORTH - WEST - NORTHWEST;
-    pub const WITHOUT_NORTH_NORTHEAST_EAST: i32 = OFFSHORE - NORTH - NORTHEAST - EAST;
-    pub const WITHOUT_SOUTH_SOUTHWEST_WEST: i32 = OFFSHORE - SOUTH - SOUTHWEST - WEST;
-    pub const WITHOUT_EAST_SOUTHEAST_SOUTH: i32 = OFFSHORE - EAST - SOUTHEAST - SOUTH;
-    pub const WITHOUT_NORTHWEST: i32 = OFFSHORE - NORTHWEST;
-    pub const WITHOUT_NORTHEAST: i32 = OFFSHORE - NORTHEAST;
-    pub const WITHOUT_SOUTHWEST: i32 = OFFSHORE - SOUTHWEST;
-    pub const WITHOUT_SOUTHEAST: i32 = OFFSHORE - SOUTHEAST;
+    pub(in crate::citymap) const WITHOUT_SOUTHWEST_NORTHWEST: i32 =
+        OFFSHORE - SOUTHWEST - NORTHWEST;
+    pub(in crate::citymap) const WITHOUT_NORTHEAST_NORTHWEST: i32 =
+        OFFSHORE - NORTHEAST - NORTHWEST;
+    pub(in crate::citymap) const WITHOUT_SOUTHEAST_SOUTHWEST: i32 =
+        OFFSHORE - SOUTHEAST - SOUTHWEST;
+    pub(in crate::citymap) const WITHOUT_NORTHEAST_SOUTHEAST: i32 =
+        OFFSHORE - NORTHEAST - SOUTHEAST;
+    pub(in crate::citymap) const WITHOUT_EAST: i32 = OFFSHORE - NORTHEAST - EAST - SOUTHEAST;
+    pub(in crate::citymap) const WITHOUT_SOUTH: i32 = OFFSHORE - SOUTHEAST - SOUTH - SOUTHWEST;
+    pub(in crate::citymap) const WITHOUT_NORTH: i32 = OFFSHORE - NORTH - NORTHEAST - NORTHWEST;
+    pub(in crate::citymap) const WITHOUT_WEST: i32 = OFFSHORE - SOUTHWEST - WEST - NORTHWEST;
+    pub(in crate::citymap) const WITHOUT_NORTH_WEST_NORTHWEST: i32 =
+        OFFSHORE - NORTH - WEST - NORTHWEST;
+    pub(in crate::citymap) const WITHOUT_NORTH_NORTHEAST_EAST: i32 =
+        OFFSHORE - NORTH - NORTHEAST - EAST;
+    pub(in crate::citymap) const WITHOUT_SOUTH_SOUTHWEST_WEST: i32 =
+        OFFSHORE - SOUTH - SOUTHWEST - WEST;
+    pub(in crate::citymap) const WITHOUT_EAST_SOUTHEAST_SOUTH: i32 =
+        OFFSHORE - EAST - SOUTHEAST - SOUTH;
+    pub(in crate::citymap) const WITHOUT_NORTHWEST: i32 = OFFSHORE - NORTHWEST;
+    pub(in crate::citymap) const WITHOUT_NORTHEAST: i32 = OFFSHORE - NORTHEAST;
+    pub(in crate::citymap) const WITHOUT_SOUTHWEST: i32 = OFFSHORE - SOUTHWEST;
+    pub(in crate::citymap) const WITHOUT_SOUTHEAST: i32 = OFFSHORE - SOUTHEAST;
 }
 
-pub(crate) mod category_id {
-    pub const CONNECTABLE: i32 = 1;
-    pub const ROAD: i32 = 2;
-    pub const RAILROAD: i32 = 6;
-    pub const TRAIN: i32 = 7;
-    pub const STATION: i32 = 8;
-    pub const WATERWAY: i32 = 9;
-    pub const AIRPORT: i32 = 12;
-    pub const RUNWAY: i32 = 13;
-    pub const TAXIWAY: i32 = 14;
-    pub const OBJECT_TYPE: i32 = 16;
-    pub const RESIDENTIAL: i32 = 19;
-    pub const COMMERCIAL: i32 = 20;
-    pub const OFFICE: i32 = 21;
-    pub const INDUSTRIAL: i32 = 22;
-    pub const FARM: i32 = 23;
-    pub const PUBLIC: i32 = 24;
-    pub const PARK: i32 = 35;
-    pub const TILE: i32 = 37;
+pub(super) mod category_id {
+    pub(in crate::citymap) const CONNECTABLE: i32 = 1;
+    pub(in crate::citymap) const ROAD: i32 = 2;
+    pub(in crate::citymap) const RAILROAD: i32 = 6;
+    pub(super) const TRAIN: i32 = 7;
+    pub(super) const STATION: i32 = 8;
+    pub(in crate::citymap) const WATERWAY: i32 = 9;
+    pub(super) const AIRPORT: i32 = 12;
+    pub(super) const RUNWAY: i32 = 13;
+    pub(super) const TAXIWAY: i32 = 14;
+    pub(super) const OBJECT_TYPE: i32 = 16;
+    pub(super) const RESIDENTIAL: i32 = 19;
+    pub(super) const COMMERCIAL: i32 = 20;
+    pub(super) const OFFICE: i32 = 21;
+    pub(super) const INDUSTRIAL: i32 = 22;
+    pub(super) const FARM: i32 = 23;
+    pub(super) const PUBLIC: i32 = 24;
+    pub(super) const PARK: i32 = 35;
+    pub(super) const TILE: i32 = 37;
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Coordinate {
-    pub x: i32,
-    pub y: i32,
+pub(super) struct Coordinate {
+    pub(super) x: i32,
+    pub(super) y: i32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ConnectionStatus {
+pub(super) enum ConnectionStatus {
     Apply,
     AlreadyConnected,
     InvalidDirection,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct ConnectionRequest {
-    pub from: Coordinate,
-    pub to: Coordinate,
-    pub current_direction: i32,
-    pub current_type: i32,
-    pub allow_diagonal: bool,
-    pub from_here: bool,
-    pub connection_slot_occupied: bool,
-    pub forced_type: Option<i32>,
+pub(super) struct ConnectionRequest {
+    pub(super) from: Coordinate,
+    pub(super) to: Coordinate,
+    pub(super) current_direction: i32,
+    pub(super) current_type: i32,
+    pub(super) allow_diagonal: bool,
+    pub(super) from_here: bool,
+    pub(super) connection_slot_occupied: bool,
+    pub(super) forced_type: Option<i32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct ConnectionDecision {
-    pub status: ConnectionStatus,
-    pub relative_direction: i32,
-    pub updated_direction: i32,
-    pub updated_type: i32,
+pub(super) struct ConnectionDecision {
+    pub(super) status: ConnectionStatus,
+    pub(super) relative_direction: i32,
+    pub(super) updated_direction: i32,
+    pub(super) updated_type: i32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct RemovalDecision {
-    pub updated_direction: i32,
-    pub updated_type: i32,
-    pub isolated: bool,
+pub(super) struct RemovalDecision {
+    pub(super) updated_direction: i32,
+    pub(super) updated_type: i32,
+    pub(super) isolated: bool,
 }
 
-pub(crate) fn categories_can_connect(left: &[i32], right: &[i32]) -> bool {
+pub(super) fn categories_can_connect(left: &[i32], right: &[i32]) -> bool {
     if !left.contains(&category_id::CONNECTABLE) || !right.contains(&category_id::CONNECTABLE) {
         return false;
     }
@@ -138,7 +146,7 @@ pub(crate) fn categories_can_connect(left: &[i32], right: &[i32]) -> bool {
     .any(|category| left.contains(category) && right.contains(category))
 }
 
-pub(crate) fn categories_match(left: &[i32], right: &[i32], hint: i32) -> bool {
+pub(super) fn categories_match(left: &[i32], right: &[i32], hint: i32) -> bool {
     let candidates: &[i32] = match hint {
         category_id::CONNECTABLE => &[
             category_id::ROAD,
@@ -165,7 +173,7 @@ pub(crate) fn categories_match(left: &[i32], right: &[i32], hint: i32) -> bool {
         .any(|category| left.contains(category) && right.contains(category))
 }
 
-pub(crate) fn crossing_type(first: i32, second: i32) -> i32 {
+pub(super) fn crossing_type(first: i32, second: i32) -> i32 {
     let road_and_railroad = (first == category_id::ROAD && second == category_id::RAILROAD)
         || (first == category_id::RAILROAD && second == category_id::ROAD);
     if road_and_railroad {
@@ -181,7 +189,7 @@ pub(crate) fn crossing_type(first: i32, second: i32) -> i32 {
     type_id::DISABLED
 }
 
-pub(crate) fn type_from_direction(direction: i32) -> i32 {
+fn type_from_direction(direction: i32) -> i32 {
     use direction_id as direction;
     match direction {
         direction::NONE => type_id::NORMAL,
@@ -219,11 +227,7 @@ pub(crate) fn type_from_direction(direction: i32) -> i32 {
     }
 }
 
-pub(crate) fn direction_from_difference(
-    from: Coordinate,
-    to: Coordinate,
-    allow_diagonal: bool,
-) -> i32 {
+fn direction_from_difference(from: Coordinate, to: Coordinate, allow_diagonal: bool) -> i32 {
     match (to.x - from.x, to.y - from.y, allow_diagonal) {
         (0, 0, _) => direction_id::NONE,
         (-1, 0, _) => direction_id::WEST,
@@ -300,7 +304,7 @@ fn remove_direction(current: i32, removed: i32) -> i32 {
     current - split_directions(removed).iter().sum::<i32>()
 }
 
-pub(crate) fn plan_connection(request: ConnectionRequest) -> ConnectionDecision {
+pub(super) fn plan_connection(request: ConnectionRequest) -> ConnectionDecision {
     let relative = direction_from_difference(request.from, request.to, request.allow_diagonal);
     if relative == direction_id::DISABLED {
         return ConnectionDecision {
@@ -340,7 +344,7 @@ pub(crate) fn plan_connection(request: ConnectionRequest) -> ConnectionDecision 
     }
 }
 
-pub(crate) fn plan_removal(current_direction: i32, removed_direction: i32) -> RemovalDecision {
+pub(super) fn plan_removal(current_direction: i32, removed_direction: i32) -> RemovalDecision {
     let updated_direction = remove_direction(current_direction, removed_direction);
     RemovalDecision {
         updated_direction,
@@ -352,7 +356,11 @@ pub(crate) fn plan_removal(current_direction: i32, removed_direction: i32) -> Re
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{
+        ConnectionRequest, ConnectionStatus, Coordinate, categories_can_connect, categories_match,
+        category_id, contains_direction, crossing_type, direction_from_difference, direction_id,
+        plan_connection, plan_removal, type_from_direction, type_id,
+    };
 
     #[test]
     fn persisted_ids_match_cpp_values() {

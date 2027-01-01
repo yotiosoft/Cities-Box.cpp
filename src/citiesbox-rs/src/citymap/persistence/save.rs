@@ -1,6 +1,13 @@
-use super::*;
+use super::{
+    BudgetJson, CoordinateJson, DemandJson, MapSizeJson, ObjectEntryJson, SaveDataJson, SchoolJson,
+    TaxJson, TileJson, TileObjectJson, TimeJson, WorkPlaceJson, WorkersJson,
+};
+use crate::citymap::RustCityMap;
+use std::fs::{self, OpenOptions};
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
 
-pub(super) fn sidecar_path(path: &Path, suffix: &str) -> PathBuf {
+pub(in crate::citymap) fn sidecar_path(path: &Path, suffix: &str) -> PathBuf {
     let mut value = path.as_os_str().to_os_string();
     value.push(suffix);
     PathBuf::from(value)
@@ -84,7 +91,7 @@ fn replace_file_atomically(target: &Path, replacement: &Path, backup: &Path) -> 
     replace_path_atomically(replacement, target).map_err(|error| io_context("replace save", error))
 }
 
-pub(super) fn atomic_write_with_backup(path: &Path, contents: &[u8]) -> io::Result<()> {
+pub(in crate::citymap) fn atomic_write_with_backup(path: &Path, contents: &[u8]) -> io::Result<()> {
     let temp = sidecar_path(path, &format!(".tmp.{}", std::process::id()));
     let backup = sidecar_path(path, ".bak");
     let result = (|| {
@@ -99,12 +106,12 @@ pub(super) fn atomic_write_with_backup(path: &Path, contents: &[u8]) -> io::Resu
 }
 
 impl RustCityMap {
-    pub(super) fn set_save_version(&mut self, version: i32) {
+    pub(in crate::citymap) fn set_save_version(&mut self, version: i32) {
         self.version = version;
     }
 
     // セーブデータ JSON 文字列生成
-    pub(super) fn generate_save_json(&self) -> String {
+    pub(in crate::citymap) fn generate_save_json(&self) -> String {
         // 1. オブジェクトデータの集計 (m_objects 相当)
         let objects_json: Vec<ObjectEntryJson> = self
             .objects
@@ -116,8 +123,8 @@ impl RustCityMap {
                 type_id: obj.type_id.clone(),
                 direction_id: obj.direction_id.clone(),
                 origin_coordinate: CoordinateJson {
-                    x: obj.origin_coordinate.x,
-                    y: obj.origin_coordinate.y,
+                    x: obj.origin_coordinate[0],
+                    y: obj.origin_coordinate[1],
                 },
                 visible: obj.visible,
             })
@@ -189,6 +196,7 @@ impl RustCityMap {
         }
 
         // 3. すべてを SaveDataJson に統合
+        let simulation = self.simulation.save_state();
         let save_data = SaveDataJson {
             version: self.version,
             zoning_reservation_version: Some(1),
@@ -196,48 +204,48 @@ impl RustCityMap {
             city_name: self.city_name.clone(),
             city_id: Some(self.city_id.clone()),
             mayor_name: self.mayor_name.clone(),
-            total_population: self.simulation.population,
+            total_population: simulation.population,
             change_weather: self.change_weather,
-            temperature: self.simulation.temperature,
+            temperature: simulation.temperature,
             dark_on_night: self.dark_on_night,
             map_size: MapSizeJson {
                 width: self.map_size[0],
                 height: self.map_size[1],
             },
             time: TimeJson {
-                year: self.simulation.time.year,
-                month: self.simulation.time.month,
-                date: self.simulation.time.date,
-                hour: self.simulation.time.hour,
-                minutes: self.simulation.time.minutes,
+                year: simulation.time.year,
+                month: simulation.time.month,
+                date: simulation.time.date,
+                hour: simulation.time.hour,
+                minutes: simulation.time.minutes,
             },
             demand: DemandJson {
-                residential: self.simulation.demand.residential,
-                commercial: self.simulation.demand.commercial,
-                office: self.simulation.demand.office,
-                industrial: self.simulation.demand.industrial,
-                farm: self.simulation.demand.farm,
+                residential: simulation.demand.residential,
+                commercial: simulation.demand.commercial,
+                office: simulation.demand.office,
+                industrial: simulation.demand.industrial,
+                farm: simulation.demand.farm,
             },
-            money: self.simulation.money,
+            money: simulation.money,
             monthly_history: self
                 .simulation
-                .monthly_history
+                .monthly_history()
                 .iter()
                 .copied()
                 .map(Into::into)
                 .collect(),
             budget: BudgetJson {
-                police: self.simulation.budget_police,
-                fire_depertment: self.simulation.budget_fire,
-                post_office: self.simulation.budget_post,
-                education: self.simulation.budget_education,
+                police: simulation.budget.police,
+                fire_depertment: simulation.budget.fire,
+                post_office: simulation.budget.post,
+                education: simulation.budget.education,
             },
             tax: TaxJson {
-                residential: self.simulation.tax_residential,
-                commercial: self.simulation.tax_commercial,
-                office: self.simulation.tax_office,
-                industrial: self.simulation.tax_industrial,
-                farm: self.simulation.tax_farm,
+                residential: simulation.tax.residential,
+                commercial: simulation.tax.commercial,
+                office: simulation.tax.office,
+                industrial: simulation.tax.industrial,
+                farm: simulation.tax.farm,
             },
             objects: objects_json,
             map: map_json,
@@ -247,11 +255,11 @@ impl RustCityMap {
         serde_json::to_string_pretty(&save_data).unwrap_or_else(|_| "{}".to_string())
     }
 
-    pub fn save_to_file(&self, path: String) -> bool {
+    pub(in crate::citymap) fn save_to_file(&self, path: String) -> bool {
         self.save_to_file_with_error(path).is_empty()
     }
 
-    pub(super) fn cbj_bytes(&self) -> Result<Vec<u8>, String> {
+    pub(in crate::citymap) fn cbj_bytes(&self) -> Result<Vec<u8>, String> {
         let json = self.generate_save_json();
         if json.is_empty() || json == "{}" {
             return Err("セーブデータのJSONを生成できませんでした。".into());
@@ -259,7 +267,7 @@ impl RustCityMap {
         Ok(self.apply_xor_encryption(json, "citiesboxmapdatafilexor"))
     }
 
-    pub fn save_to_file_with_error(&self, path: String) -> String {
+    pub(in crate::citymap) fn save_to_file_with_error(&self, path: String) -> String {
         let bytes = match self.cbj_bytes() {
             Ok(bytes) => bytes,
             Err(error) => return error,
